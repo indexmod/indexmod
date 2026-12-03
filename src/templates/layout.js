@@ -60,6 +60,7 @@ ${c}
   <a class="footer-mini-logo" href="/" aria-label="Indexmod home">
     <img src="/logo.svg" alt="" width="24" height="24">
   </a>
+  <a href="/free-subdomain">Open Call Free subdomain 2027</a>
   <a href="/legal">Legal</a>
   <a href="/legal#privacy">Privacy</a>
   <a href="/legal#cookies">Cookies</a>
