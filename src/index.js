@@ -27,7 +27,7 @@ import {
 import { normalizeSlug } from "./slug.js";
 
 import { buildMeta } from "./meta.js";
-import { legalMarkdown } from "./legal.js";
+import { legalMarkdown, freeSubdomainMarkdown } from "./legal.js";
 import { sitemap } from "./sitemap.js";
 import { robots } from "./robots.js";
 import { isAllowedImageSourceUrl } from "./image-hosts.js";
@@ -64,7 +64,7 @@ const target = redirectTarget(url);
 if (target && (!["GET", "HEAD"].includes(req.method)
   || HOME_ALIASES.has(path.replace(/^\/+|\/+$/g, ""))
   || /^\/(?:(?:edit|admin|new)(?:\/|$)|_)/.test(path)
-  || ["/", "/robots.txt", "/sitemap.xml", "/legal"].includes(path))) {
+  || ["/", "/robots.txt", "/sitemap.xml", "/legal", "/free-subdomain"].includes(path))) {
   return Response.redirect(target, 301);
 }
 if (GONE_SLUGS.has(path.replace(/^\/+|\/+$/g, ""))) {
@@ -1071,6 +1071,16 @@ env
 }
 
 
+
+if (path === "/free-subdomain" || path === "/free-subdomain/") {
+  if (path.endsWith("/")) return Response.redirect(new URL("/free-subdomain", url), 301);
+  const page = parse(freeSubdomainMarkdown);
+  return renderPage(
+    articleTemplate(page),
+    "",
+    buildMeta({title: page.title, description: page.description, slug: page.slug, language: page.language, created: page.created, updated: page.updated})
+  );
+}
 
 // ======================
 // NEW
