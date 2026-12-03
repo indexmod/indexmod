@@ -49,8 +49,6 @@ export function buildMeta(data = {}) {
 
 export function og(meta = {}) {
   const image = meta.socialImage || meta.image;
-  const width = meta.socialImageWidth || DEFAULT_OG_IMAGE.width;
-  const height = meta.socialImageHeight || DEFAULT_OG_IMAGE.height;
   const imageType = meta.socialImageType || socialImageType(image);
 
   return `
@@ -64,10 +62,8 @@ export function og(meta = {}) {
 <meta name="twitter:description" content="${escapeHtml(meta.description)}">
 ${image ? `
 <meta property="og:image" content="${escapeHtml(image)}">
-<meta property="og:image:secure_url" content="${escapeHtml(image)}">
+${image.startsWith("https://") ? `<meta property="og:image:secure_url" content="${escapeHtml(image)}">` : ""}
 ${imageType ? `<meta property="og:image:type" content="${escapeHtml(imageType)}">` : ""}
-<meta property="og:image:width" content="${escapeHtml(width)}">
-<meta property="og:image:height" content="${escapeHtml(height)}">
 <meta property="og:image:alt" content="${escapeHtml(meta.title)}">
 <meta name="twitter:image" content="${escapeHtml(image)}">
 <meta name="twitter:image:alt" content="${escapeHtml(meta.title)}">
@@ -88,7 +84,11 @@ export function socialImageUrl(image, options = {}) {
   if(!absoluteSource)
     return null;
 
-  if(options.enabled === false)
+  // Use native JPEG/PNG URLs directly: social crawlers need a real image,
+  // not a transformation endpoint that may reject their request.
+  const sourceUrl = new URL(absoluteSource);
+  if (!["https:", "http:"].includes(sourceUrl.protocol)) return null;
+  if (options.enabled === false || /\.(?:jpe?g|png)$/i.test(sourceUrl.pathname))
     return absoluteSource;
 
   const wikimediaThumbnail =
@@ -131,8 +131,10 @@ function socialImageType(image) {
     return null;
   }
 
-  const format =
-  clean(url.searchParams.get("format")).toLowerCase();
+  // A requested proxy format is not proof of the returned MIME type.
+  if (url.hostname === "indexmod.press" && url.pathname === "/_media") return null;
+
+  const format = "";
 
   if(format === "jpg" || format === "jpeg")
     return "image/jpeg";
