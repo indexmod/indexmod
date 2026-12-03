@@ -1580,6 +1580,7 @@ function articleActions(permalink) {
 }
 
 function articleMapLink(permalink) {
+  if (permalink === "legal" || permalink === "free-subdomain") return "";
   const articleUrl = `https://indexmod.press/${encodeURIComponent(permalink)}`;
   const mapUrl = `https://map.indexmod.press/?add=${encodeURIComponent(articleUrl)}`;
   return `<a class="map-dot" href="${mapUrl}" aria-label="Map — add this article" title="Map"></a>`;
