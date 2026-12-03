@@ -1479,7 +1479,7 @@ export default {
     const target = redirectTarget(url);
     if (target && response.status !== 301) return Response.redirect(target, 301);
     // Includes editor errors and missing editor pages, not just rendered forms.
-    if (/^\/(?:edit(?:\/|$)|new(?:\/|$)|_)/.test(url.pathname)) {
+    if (url.pathname !== "/_media" && /^\/(?:edit(?:\/|$)|new(?:\/|$)|_)/.test(url.pathname)) {
       const headers = new Headers(response.headers);
       headers.set("X-Robots-Tag", "noindex");
       headers.set("Cache-Control", "no-store");
@@ -1857,12 +1857,9 @@ const upstreamContentType =
 upstream.headers.get("Content-Type") || "";
 
 
-const contentType =
-upstreamContentType.startsWith("image/")
-?
-upstreamContentType
-:
-inferImageContentType(sourceUrl.pathname);
+const contentType = upstreamContentType.toLowerCase().startsWith("image/")
+  ? upstreamContentType
+  : null;
 
 
 if(!contentType){
