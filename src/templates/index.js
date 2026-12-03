@@ -33,7 +33,8 @@ export default function indexTemplate(pages = []) {
   let html = `
 <section class="index-intro">
 <h1>Indexmod Fashion and Art</h1>
-<p>Independent encyclopedia of fashion, art, designers, brands, institutions, exhibitions and fashion weeks</p>
+<p>Independent encyclopedia of fashion, art and design</p>
+<p><a href="/free-subdomain">Open Call Free subdomain 2027</a></p>
 <p><strong>${pages.length}</strong> published entries${latestPage ? ` · Latest: <a href="/${encodeURI(latestPage.slug)}">${escapeHtml(latestPage.title)}</a>` : ""}</p>
 </section>
 
