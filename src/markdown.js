@@ -1,5 +1,6 @@
 import { marked } from "marked";
 import { isPlaceholder } from "./url-policy.js";
+import { classifyReadiness } from "./readiness.js";
 import { extractDescription } from "./meta.js";
 import { isAllowedImageSourceUrl } from "./image-hosts.js";
 
@@ -22,6 +23,7 @@ let seoTitle = "";
 let language = "";
 let robots = "";
 let draft = false;
+let editorialStatus = "";
 
 let content = md;
 
@@ -91,6 +93,7 @@ case "seo_title": seoTitle = value; break;
 case "language": language = value; break;
 case "robots": robots = value; break;
 case "draft": draft = value === "true"; break;
+case "editorial_status": editorialStatus = value.toLowerCase(); break;
 
 case "title":
 
@@ -230,10 +233,17 @@ credit
 // ===============================
 
 
+const placeholder = isPlaceholder(content);
+const readiness = placeholder ? "empty-template" : classifyReadiness(content, editorialStatus);
+const catalogRobots = draft || placeholder ? "noindex,follow" : robots;
+const indexingRobots = draft || placeholder ? catalogRobots
+  : readiness !== "ready" && !/\b(?:noindex|none)\b/i.test(robots)
+    ? (/\bnofollow\b/i.test(robots) ? "noindex,nofollow" : "noindex,follow") : robots;
+
 return {
 
-seoTitle, language, robots: draft || isPlaceholder(content) ? "noindex,follow" : robots,
-draft, placeholder: isPlaceholder(content),
+seoTitle, language, robots: indexingRobots, catalogRobots, readiness,
+draft, placeholder,
 title,
 
 description,

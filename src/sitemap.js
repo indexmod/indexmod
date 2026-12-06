@@ -3,30 +3,53 @@ import { getIndexPages, getLegacyIndexPages, listSeoPages } from "./storage.js";
 import { ORIGIN as DOMAIN, isPublicPage, canonicalUrl } from "./url-policy.js";
 import { editorialUpdated } from "./editorial.js";
 
+const isIndexableArticle = page => isPublicPage(page)
+  && (!page.readiness || page.readiness === "ready");
+
+async function getPublishingCatalogue(env) {
+  const cached = await getIndexPages(env) || await getLegacyIndexPages(env);
+  const pages = cached
+    ? cached.map(page => ({...page, lastmod:formatDate(page.updatedAt)}))
+    : await listSeoPages(env);
+  return {pages: [...new Map(pages.map(page => [page.slug, page])).values()], fromCatalogue: !!cached};
+}
+
+function indexableArticles(pages) {
+  return pages.filter(isIndexableArticle).map(page => ({
+    slug: page.slug,
+    title: page.title,
+    url: pageUrl(page.slug),
+    lastmod: [page.lastmod, editorialUpdated(page.slug)].filter(Boolean).sort().at(-1)
+  }));
+}
+
+export async function indexingManifest(env) {
+  const {pages, fromCatalogue} = await getPublishingCatalogue(env);
+  const articles = indexableArticles(pages);
+  const counts = {ready:0, templates:0, otherExcluded:0, unclassified:0};
+  for (const page of pages) {
+    if (page.draft || (!isPublicPage(page) && !page.placeholder)) {
+      counts.otherExcluded++;
+    } else if (page.placeholder || (page.readiness && page.readiness !== "ready")) {
+      counts.templates++;
+    } else if (!page.readiness) {
+      counts.unclassified++;
+    } else {
+      counts.ready++;
+    }
+  }
+  return {version:1, fromCatalogue, total:pages.length, counts, articles};
+}
+
 export async function generateSitemap(env){
-
-const indexedPages =
-await getIndexPages(env) ||
-await getLegacyIndexPages(env);
-
-const pages =
-indexedPages
-? indexedPages.map(page => ({
-...page,
-lastmod:formatDate(page.updatedAt)
-}))
-: await listSeoPages(env);
-
-const urls =
-[...new Map(pages.filter(isPublicPage).map(page => [page.slug, page])).values()].map(page => {
-page = {...page, lastmod: [page.lastmod, editorialUpdated(page.slug)].filter(Boolean).sort().at(-1)};
-
+const {pages} = await getPublishingCatalogue(env);
+const urls = indexableArticles(pages).map(page => {
 return `
 
 <url>
 
 <loc>
-${escapeXml(pageUrl(page.slug))}
+${escapeXml(page.url)}
 </loc>
 
 ${page.lastmod ? `

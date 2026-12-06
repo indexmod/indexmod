@@ -21,3 +21,27 @@ This repository contains two long-term continuity documents:
 Domain expiration alone does not activate the time capsule and must not be interpreted as proof that the owner has died, become incapacitated, or abandoned the project.
 
 The continuity documents are not executable code. They contain no credentials and do not grant ownership or authority over accounts, infrastructure, or project assets.
+
+### Search publishing catalogue
+
+`/indexing-manifest.json` is the current list of articles eligible for
+`/sitemap.xml` (which also includes the homepage). The worker derives both from
+the same R2 catalogue. Its aggregate counts include stored templates and pages
+explicitly excluded via robots or draft metadata, without publishing a list of
+those excluded URLs. `unclassified` is transitional until a full catalogue
+rebuild has finished.
+
+The worker recognizes existing starter guides and legacy corpus boilerplate.
+Confirmed templates stay readable and editable but receive `noindex,follow`
+in the HTTP header and HTML and stay out of both search lists. Length by itself
+does not determine eligibility.
+
+- To hold a work in progress, use `editorial_status: template` in the Markdown
+  frontmatter. This does not delete the page or change its URL.
+- Replace the template with the finished article and save; regular articles
+  become eligible automatically. If something still matches a legacy rule
+  after editorial review, use `editorial_status: ready`. It does not override
+  empty or explicit Indexmod starter pages, `draft: true`, or `robots: noindex`.
+- Google gets the updated list from the same sitemap URL. Use Search Console
+  URL Inspection for individual high-priority pages rather than requesting
+  every article separately.

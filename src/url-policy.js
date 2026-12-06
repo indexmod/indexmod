@@ -21,7 +21,7 @@ export function isPublicPage(page) {
   return /^[a-z0-9а-яё]+(?:-[a-z0-9а-яё]+)*$/i.test(slug)
     && !HOME_ALIASES.has(slug) && !GONE_SLUGS.has(slug)
     && !["edit", "new", "admin"].includes(slug)
-    && !/(?:^|,)\s*noindex\b/i.test(page.robots || "")
+    && !/(?:^|[\s,])(?:noindex|none)(?=$|[\s,])/i.test(page.robots || "")
     && page.draft !== true && page.draft !== "true"
     && !page.placeholder;
 }

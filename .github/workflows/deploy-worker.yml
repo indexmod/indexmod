@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - "tests/**"
       - "src/**"
       - "wrangler.toml"
       - "package.json"
@@ -27,6 +28,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+
+      - name: Run SEO regression tests
+        run: npm test
 
       - name: Deploy Worker
         run: npx wrangler deploy

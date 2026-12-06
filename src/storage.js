@@ -3,6 +3,7 @@
 // ===============================
 
 import { normalizeSlug } from "./slug.js";
+import { classifyReadiness } from "./readiness.js";
 import { isPublicPage, isPlaceholder } from "./url-policy.js";
 
 
@@ -405,6 +406,7 @@ const batch = await Promise.all(markdownObjects.map(async object => {
     robots: parsed.robots,
     draft: parsed.draft,
     placeholder: isPlaceholder(parsed.content),
+readiness: isPlaceholder(parsed.content) ? "empty-template" : classifyReadiness(parsed.content, parsed.editorialStatus),
     storageSlug,
     updatedAt: object.uploaded ? new Date(object.uploaded).getTime() : 0
   };
@@ -603,6 +605,7 @@ parsed.title || slug,
 robots: parsed.robots,
 draft: parsed.draft,
 placeholder: isPlaceholder(parsed.content),
+readiness: isPlaceholder(parsed.content) ? "empty-template" : classifyReadiness(parsed.content, parsed.editorialStatus),
 storageSlug: slug,
 
 updatedAt:
@@ -829,6 +832,7 @@ parsed.title || storageSlug,
 robots: parsed.robots,
 draft: parsed.draft,
 placeholder: isPlaceholder(parsed.content),
+readiness: isPlaceholder(parsed.content) ? "empty-template" : classifyReadiness(parsed.content, parsed.editorialStatus),
 
 lastmod:
 formatDate(object.uploaded)
@@ -1151,6 +1155,7 @@ fm.slug || "",
 
 robots: fm.robots || "",
 draft: fm.draft === "true",
+editorialStatus: (fm.editorial_status || "").toLowerCase(),
 description:
 fm.description || "",
 

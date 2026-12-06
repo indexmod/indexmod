@@ -49,7 +49,7 @@ test("public templates have one absolute query-free canonical and article edit a
     if (path === "/sample") assert.match(html, /href="\/edit\/sample"[^>]*>\s*Edit\s*<\/a>/);
     if (path === "/тема") assert.match(html, /href="\/edit\/%D1%82%D0%B5%D0%BC%D0%B0"[^>]*>\s*Edit\s*<\/a>/);
     if (path === "/legal") assert.match(html, /href="\/edit\/legal"[^>]*>\s*Edit\s*<\/a>/);
-    if (path !== "/") {
+    if (path !== "/" && path !== "/legal") {
       const articleURL = `https://indexmod.press${encodeURI(path)}`;
       assert.match(html, new RegExp(`<div class="site-brand">[\\s\\S]*?<a class="map-dot" href="https://map\\.indexmod\\.press/\\?add=${encodeURIComponent(articleURL)}"[^>]*aria-label="Map — add this article"`));
       assert.doesNotMatch(html.match(/<div class="actions">[\s\S]*?<\/div>/)?.[0] || "", /Map/);
@@ -149,4 +149,90 @@ test("editorial metadata fits limits; CMS overrides win; article content is neve
   assert.doesNotMatch(extractDescription("***Updated 2026-09-01***\n\n[Person](/person) writes books.[1]"), /Updated|\[1\]|\/person/);
   assert.equal(buildMeta({slug:"sample"}).url,"https://indexmod.press/sample");
   assert.doesNotThrow(()=>publicLinks('<a href="/%ZZ">Malformed legacy link</a>'));
+});
+
+test("legacy corpus scaffolds are noindex and absent from the sitemap and the publishing manifest, not deleted", async () => {
+  const env = fixtureEnv();
+  env.PAGES.files.set("legacy-outline.md", `---
+title: Sample placeholder
+slug: legacy-outline
+---
+
+Sample is a person relevant to Indexmod's coverage of fashion, art, design, media, and cultural geography. Sample is a painter.
+
+## Context
+
+General information goes here.
+
+## Chronology
+
+| Year | Event |
+|---|---|
+| 2026 | Article prepared for the Indexmod reference corpus. |`);
+  await warmSeoIndex(env);
+  const page = await request("https://indexmod.press/legacy-outline",env);
+  assert.equal(page.status,200);
+  assert.equal(page.headers.get("X-Robots-Tag"),"noindex");
+  assert.match(await page.text(),/name="robots" content="noindex/);
+  const home = await (await request("https://indexmod.press/",env)).text();
+  assert.match(home,/href="\/legacy-outline"/);
+  const xml = await (await request("https://indexmod.press/sitemap.xml",env)).text();
+  const response = await request("https://indexmod.press/indexing-manifest.json",env);
+  const manifest = await response.json();
+  assert.equal(response.headers.get("X-Robots-Tag"),"noindex");
+  assert.doesNotMatch(xml,/\/legacy-outline\s*</);
+  assert.equal(manifest.articles.some(page => page.slug === "legacy-outline"),false);
+  assert.deepEqual([...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].slice(1).map(m => m[1]),manifest.articles.map(page => page.url));
+  assert(manifest.counts.templates >= 1);
+});
+
+test("finishing an editorial template updates indexing eligibility on save but does not bypass safeguards", async () => {
+  const env = fixtureEnv();
+  await warmSeoIndex(env);
+  const save = (extra,body) => request("https://indexmod.press/_save",env,{method:"POST",body:JSON.stringify({slug:"sample",content:`---
+title: Article
+slug: sample
+${extra}
+---
+${body}`})});
+  const body = "The Paris journal first appeared in 1984. Its founding editor published photographic essays and artists' interviews.";
+  await save("editorial_status: template",body);
+  const get = () => request("https://indexmod.press/sample",env);
+  const inManifest = async () => (await (await request("https://indexmod.press/indexing-manifest.json",env)).json()).articles.some(article => article.slug === "sample");
+  assert.equal((await get()).headers.get("X-Robots-Tag"),"noindex");
+  assert.equal(await inManifest(),false);
+  await save("editorial_status: ready",body);
+  assert.equal((await get()).headers.get("X-Robots-Tag"),null);
+  assert.equal(await inManifest(),true);
+  await save("editorial_status: ready\nrobots: noindex,follow",body);
+  assert.equal((await get()).headers.get("X-Robots-Tag"),"noindex");
+  assert.equal(await inManifest(),false);
+  await save("editorial_status: ready","Write here...");
+  assert.equal((await get()).headers.get("X-Robots-Tag"),"noindex");
+  assert.equal(await inManifest(),false);
+});
+
+test("short sourced entries are not classified as templates by word count or generic See also links", () => {
+  const page = parse("Aperture is a photography journal launched in 1952. It is the flagship publication of the Aperture Foundation. [1]\n\n## See also\n\n- [Photography](/photography)\n\n## Citations\n\n[1] [Aperture](https://aperture.org)");
+  assert.equal(page.readiness,"ready");
+  assert.equal(page.robots,"");
+});
+
+
+test("Indexmod starter instructions do not turn into an indexable article even when they are lengthy", () => {
+  const page = parse(`---
+title: A real name
+slug: real-name
+editorial_status: ready
+---
+
+This is a starter template for the Indexmod article **A real name**.
+
+The article has not yet been completed. It can be finished manually in the editor.
+
+## Minimal Markdown Guide
+
+Use headings for main sections and subsections.`);
+  assert.equal(page.readiness,"starter-template");
+  assert.equal(page.robots,"noindex,follow");
 });

@@ -28,7 +28,7 @@ import { normalizeSlug } from "./slug.js";
 
 import { buildMeta } from "./meta.js";
 import { legalMarkdown, freeSubdomainMarkdown } from "./legal.js";
-import { sitemap } from "./sitemap.js";
+import { sitemap, indexingManifest } from "./sitemap.js";
 import { robots } from "./robots.js";
 import { isAllowedImageSourceUrl } from "./image-hosts.js";
 
@@ -64,7 +64,7 @@ const target = redirectTarget(url);
 if (target && (!["GET", "HEAD"].includes(req.method)
   || HOME_ALIASES.has(path.replace(/^\/+|\/+$/g, ""))
   || /^\/(?:(?:edit|admin|new)(?:\/|$)|_)/.test(path)
-  || ["/", "/robots.txt", "/sitemap.xml", "/legal", "/free-subdomain"].includes(path))) {
+  || ["/", "/robots.txt", "/sitemap.xml", "/indexing-manifest.json", "/legal", "/free-subdomain"].includes(path))) {
   return Response.redirect(target, 301);
 }
 if (GONE_SLUGS.has(path.replace(/^\/+|\/+$/g, ""))) {
@@ -96,6 +96,11 @@ return denied;
 // ======================
 
 
+if (path === "/indexing-manifest.json") {
+  const manifest = await indexingManifest(env);
+  return Response.json(manifest, { headers:{ "Cache-Control":"public,max-age=300", "X-Robots-Tag":"noindex" } });
+}
+
 if(
 path === "/sitemap.xml"
 ){
@@ -110,7 +115,7 @@ headers:{
 "application/xml;charset=UTF-8",
 
 "Cache-Control":
-"public,max-age=3600"
+"public,max-age=300"
 }
 }
 
@@ -586,7 +591,8 @@ env,
 {
 slug:permalink,
 title:next.title || permalink,
-robots:next.robots,
+robots:next.catalogRobots,
+readiness:next.readiness,
 draft:next.draft,
 placeholder:next.placeholder
 },
@@ -983,7 +989,8 @@ slug,
 
 title:
 page.title || slug,
-robots: page.robots,
+robots: page.catalogRobots,
+readiness: page.readiness,
 draft: page.draft,
 placeholder: page.placeholder
 
