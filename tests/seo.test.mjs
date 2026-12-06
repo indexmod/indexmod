@@ -236,3 +236,55 @@ Use headings for main sections and subsections.`);
   assert.equal(page.readiness,"starter-template");
   assert.equal(page.robots,"noindex,follow");
 });
+
+test("homepage topic entrances promote only ready articles and preserve the alphabetical directory", async () => {
+  const env = fixtureEnv({
+    "adire.md": "---\ntitle: Adire & Textiles\n---\nAdire is a Yoruba resist-dyed textile.",
+    "alex-da-corte.md": "---\ntitle: Alex Da Corte\neditorial_status: template\n---\nAn article being prepared by the editors.",
+    "emmelines.md": "---\ntitle: Emmelines\nrobots: noindex,follow\n---\nAn exhibition space in New York."
+  });
+  assert.equal((await warmSeoIndex(env)).status,200);
+  const html = await (await request("https://indexmod.press/",env)).text();
+  const topics = html.match(/<nav[^>]+aria-labelledby="browse-topics"[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(topics);
+  assert.match(topics,/<h3>Fashion<\/h3>/);
+  assert.match(topics,/<a href="\/adire"[^>]*>Adire &amp; Textiles<\/a>/);
+  assert.doesNotMatch(topics,/\/alex-da-corte|\/nicklas-skovgaard|\/emmelines|Artists|Institutions/);
+  const directory = html.slice(html.indexOf('aria-label="Alphabetical index"'));
+  assert.match(directory,/href="\/adire"/);
+  assert.match(directory,/href="\/alex-da-corte"/);
+  assert.doesNotMatch(directory,/href="\/emmelines"/);
+});
+
+test("the public list uses the cached catalogue without scanning R2 and hides drafts", async () => {
+  const env = fixtureEnv();
+  await warmSeoIndex(env);
+  env.PAGES.list = async () => { throw new Error("Do not enumerate bucket for public catalogue"); };
+  const page = await request("https://indexmod.press/_list",env);
+  assert.equal(page.status,200);
+  const items = await page.json();
+  assert(items.some(item => item.slug === "sample"));
+  assert(!items.some(item => item.slug === "draft" || item.slug === "hidden"));
+  assert.equal(page.headers.get("X-Robots-Tag"),"noindex");
+});
+
+test("errors cannot leak a stack trace and catalog unavailability is retryable", async () => {
+  const empty = {PAGES:{async get(){return null;}}};
+  const retry = await request("https://indexmod.press/_list",empty);
+  assert.equal(retry.status,503);
+  assert.equal(retry.headers.get("Retry-After"),"60");
+  const broken = {PAGES:{async get(){throw new Error("sensitive storage implementation detail");}}};
+  const err = await request("https://indexmod.press/sample",broken);
+  assert.equal(err.status,500);
+  assert.equal(await err.text(),"Internal server error");
+  assert.equal(err.headers.get("Cache-Control"),"no-store");
+});
+
+test("the measured large cover gets correct responsive widths without changing the source", () => {
+  const original = "https://cdn.shopify.com/s/files/1/1018/1547/files/Blackhaine.jpg?v=1763654131";
+  const article = parse(`![032c cover](${original})`);
+  assert.match(article.html,/srcset="[^"]+w=480&amp;q=76 480w,[^"]+w=800&amp;q=76 800w,[^"]+w=1200&amp;q=76 1200w"/);
+  assert.match(article.html,/width="1600" height="2160"/);
+  assert(article.html.includes(`data-source="${original}"`));
+  assert.doesNotMatch(parse("![Other](https://example.com/image.jpg)").html,/srcset=/);
+});

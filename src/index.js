@@ -7,11 +7,12 @@ import {
   listStoredPagesPage,
   putAdminPrompt,
   savePage,
-  list
+  getIndexPages,
+  getLegacyIndexPages
 } from "./storage.js";
 
 
-import { redirectTarget, GONE_SLUGS, HOME_ALIASES } from "./url-policy.js";
+import { redirectTarget, GONE_SLUGS, HOME_ALIASES, isPublicPage } from "./url-policy.js";
 import { applyEditorial } from "./editorial.js";
 import { renderIndex } from "./build.js";
 
@@ -274,9 +275,14 @@ if(
 path === "/_list"
 ){
 
-return Response.json(
-await list(env)
-);
+// Do not enumerate/read every R2 object in a public request.
+const catalogue = await getIndexPages(env) || await getLegacyIndexPages(env);
+if (!catalogue) {
+  return Response.json({error:"catalogue temporarily unavailable"}, {
+    status:503, headers:{"Retry-After":"60","Cache-Control":"no-store"}
+  });
+}
+return Response.json(catalogue.filter(isPublicPage));
 
 }
 
@@ -1451,25 +1457,11 @@ status:404
 }
 
 catch(e){
-
-
-return new Response(
-
-e.stack ||
-e.message,
-
-{
-
-status:500,
-
-headers:{
-"Content-Type":
-"text/plain;charset=utf-8"
-}
-
-}
-
-);
+console.error("Indexmod request failed", e?.name || "Error");
+return new Response("Internal server error", {
+  status:500,
+  headers:{"Content-Type":"text/plain;charset=utf-8","Cache-Control":"no-store"}
+});
 
 
 }

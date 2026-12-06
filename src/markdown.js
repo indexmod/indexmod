@@ -271,6 +271,11 @@ raw: md
 
 
 
+// These exact source dimensions were measured. Use only widths the source can supply.
+const responsivePictures = new Map([
+  ["https://cdn.shopify.com/s/files/1/1018/1547/files/Blackhaine.jpg?v=1763654131", [1600, 2160]]
+]);
+
 function proxyExternalImages(html = "") {
 
 
@@ -302,7 +307,15 @@ if(!isAllowedImageSourceUrl(sourceUrl))
 return `<img${before}src="${source}"${after}>`;
 
 
-return `<img${before}src="/_media?url=${encodeURIComponent(source)}" data-source="${escapeHtmlAttribute(source)}" onerror="this.onerror=null;this.src=this.dataset.source"${after}>`;
+const proxy = `/_media?url=${encodeURIComponent(source)}`;
+const dimensions = responsivePictures.get(source);
+if (dimensions && !/\b(?:srcset|width|height|onerror)\s*=/i.test(before + after)) {
+  const [width,height] = dimensions;
+  const variant = size => `${proxy}&amp;w=${size}&amp;q=76`;
+  const srcset = [480,800,1200].map(size => `${variant(size)} ${size}w`).join(", ");
+  return `<img${before}src="${variant(800)}" srcset="${srcset}" sizes="(max-width: 980px) calc(100vw - 80px), 900px" width="${width}" height="${height}" data-source="${escapeHtmlAttribute(source)}" onerror="this.onerror=null;this.removeAttribute('srcset');this.src=this.dataset.source"${after}>`;
+}
+return `<img${before}src="${proxy}" data-source="${escapeHtmlAttribute(source)}" onerror="this.onerror=null;this.src=this.dataset.source"${after}>`;
 
 
 }
