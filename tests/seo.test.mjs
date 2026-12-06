@@ -288,3 +288,50 @@ test("the measured large cover gets correct responsive widths without changing t
   assert(article.html.includes(`data-source="${original}"`));
   assert.doesNotMatch(parse("![Other](https://example.com/image.jpg)").html,/srcset=/);
 });
+
+test("ready articles hide missing links only in See also, preserving their labels and current links", async () => {
+  const env = fixtureEnv({
+    "test-links.md": `---
+title: Ready article
+slug: test-links
+---
+[An editorial reference](/missing-reference).
+
+## See also
+
+- [Read sample](/sample)
+- [An unfinished title](/missing-topic)
+- [External source](https://example.com/example)
+
+## Citations
+
+[1] [Source URL](/missing-source)`
+  });
+  const url = "https://indexmod.press/test-links";
+  const cold = await (await request(url,env)).text();
+  assert.match(cold,/href="\/missing-topic"/);
+  env.PAGES.files.set("index.pages.seo-v2.json",JSON.stringify([{slug:"sample",readiness:"ready"},{slug:"test-links",readiness:"ready"}]));
+  // Start with a new binding to mimic another worker request after the cache interval.
+  const hot = await (await request(url,{PAGES:{...env.PAGES}})).text();
+  assert.match(hot,/An unfinished title/);
+  assert.doesNotMatch(hot,/href="\/missing-topic"/);
+  for (const href of ["/sample","/missing-reference","/missing-source","https://example.com/example"]) {
+    assert(hot.includes(`href="${href}"`),href);
+  }
+  assert(env.PAGES.files.get("test-links.md").includes("[An unfinished title](/missing-topic)"));
+});
+
+test("verified historical article aliases redirect once and do not shadow existing articles", async () => {
+  const env = fixtureEnv({"dizajn-zavod.md":"---\ntitle: Design Zavod\n---\n\nThe creative hub is in Moscow."});
+  await warmSeoIndex(env);
+  const old = "http://www.indexmod.press/design-zavod?ref=source";
+  const redirect = await request(old,env);
+  assert.equal(redirect.status,301);
+  assert.equal(redirect.headers.get("Location"),"https://indexmod.press/dizajn-zavod?ref=source");
+  assert.equal((await request(redirect.headers.get("Location"),env)).status,200);
+  env.PAGES.files.set("design-zavod.md","---\ntitle: A separate existing article\n---\n\nText.");
+  assert.equal((await request("https://indexmod.press/design-zavod",env)).status,200);
+  env.PAGES.files.delete("design-zavod.md");
+  env.PAGES.files.delete("dizajn-zavod.md");
+  assert.equal((await request("https://indexmod.press/design-zavod",env)).status,404);
+});

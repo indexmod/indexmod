@@ -14,6 +14,7 @@ import {
 
 import { redirectTarget, GONE_SLUGS, HOME_ALIASES, isPublicPage } from "./url-policy.js";
 import { applyEditorial } from "./editorial.js";
+import { legacyArticleAliases, repairRelatedLinks } from "./related-links.js";
 import { renderIndex } from "./build.js";
 
 import { parse } from "./markdown.js";
@@ -1074,7 +1075,7 @@ path === "/legal"
 ){
 
 
-return renderArticleResponse(
+return await renderArticleResponse(
 parse(legalMarkdown),
 "legal",
 env
@@ -1365,6 +1366,13 @@ found.content;
 
 }
 
+if (!content) {
+  const canonicalAlias = legacyArticleAliases.get(slug);
+  if (canonicalAlias && (await getFile(env,canonicalAlias) || await findPageByPermalink(env,canonicalAlias))) {
+    return Response.redirect(redirectTarget(url,`/${canonicalAlias}`),301);
+  }
+}
+
 if(!content){
 
 
@@ -1438,7 +1446,7 @@ page.slug || slug
 const canonicalPath = `/${encodeURIComponent(permalink)}`;
 const articleTarget = redirectTarget(url, canonicalPath);
 if (articleTarget) return Response.redirect(articleTarget, 301);
-return renderArticleResponse(page, permalink, env);
+return await renderArticleResponse(page, permalink, env);
 
 
 }
@@ -1506,9 +1514,12 @@ page.image === "true"
 ? ""
 : page.image;
 
+const articleHtml = page.readiness === "ready" && !/\b(?:noindex|none)\b/i.test(page.robots)
+  ? await repairRelatedLinks(page.html,env,permalink) : page.html;
 const html =
 articleTemplate({
 ...page,
+html:articleHtml,
 slug:permalink
 });
 
@@ -1533,7 +1544,7 @@ updated:page.updated
 
 }
 
-function renderArticleResponse(
+async function renderArticleResponse(
 page,
 slug,
 env
@@ -1549,9 +1560,12 @@ page.image === "true"
 ? ""
 : page.image;
 
+const articleHtml = page.readiness === "ready" && !/\b(?:noindex|none)\b/i.test(page.robots)
+  ? await repairRelatedLinks(page.html,env,permalink) : page.html;
 const html =
 articleTemplate({
 ...page,
+html:articleHtml,
 slug:permalink
 });
 
