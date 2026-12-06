@@ -33,6 +33,7 @@ import { legalMarkdown, freeSubdomainMarkdown } from "./legal.js";
 import { sitemap, indexingManifest } from "./sitemap.js";
 import { robots } from "./robots.js";
 import { isAllowedImageSourceUrl } from "./image-hosts.js";
+import { serveImage } from "./image-response.js";
 
 
 import articleTemplate from "./templates/article.js";
@@ -171,6 +172,11 @@ url.searchParams
 
 }
 
+
+
+if (path === "/favicon.ico") {
+  return Response.redirect(new URL("/favicon.svg", target || url), 301);
+}
 
 
 if(
@@ -1816,89 +1822,10 @@ quality:positiveInteger(params.get("q"), 85)
 };
 
 
-let upstream;
-
-
-try {
-
-
-upstream =
-await fetch(
-sourceUrl,
-{
-cf:{
-image:imageOptions
-}
-}
-);
-
-
-}
-catch(error) {
-
-
-upstream =
-await fetch(sourceUrl);
-
-
+return serveImage(sourceUrl, imageOptions);
 }
 
 
-if(!upstream.ok){
-
-
-upstream =
-await fetch(sourceUrl);
-
-
-}
-
-
-if(!upstream.ok){
-
-
-return new Response(
-"image is unavailable",
-{ status:502 }
-);
-
-
-}
-
-
-const upstreamContentType =
-upstream.headers.get("Content-Type") || "";
-
-
-const contentType = upstreamContentType.toLowerCase().startsWith("image/")
-  ? upstreamContentType
-  : null;
-
-
-if(!contentType){
-
-
-return new Response(
-"image source did not return an image",
-{ status:415 }
-);
-
-
-}
-
-
-return new Response(
-upstream.body,
-{
-headers:{
-"Content-Type":contentType,
-"Cache-Control":"public,max-age=86400"
-}
-}
-);
-
-
-}
 
 
 

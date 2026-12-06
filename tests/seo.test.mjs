@@ -335,3 +335,40 @@ test("verified historical article aliases redirect once and do not shadow existi
   env.PAGES.files.delete("dizajn-zavod.md");
   assert.equal((await request("https://indexmod.press/design-zavod",env)).status,404);
 });
+
+test("the legacy favicon redirects to the current SVG", async () => {
+  for (const host of ["https://indexmod.press", "http://www.indexmod.press"]) {
+    const response = await request(host + "/favicon.ico", fixtureEnv(), {method:"HEAD"});
+    assert.equal(response.status, 301);
+    assert.equal(response.headers.get("Location"), "https://indexmod.press/favicon.svg");
+  }
+});
+
+test("image optimization falls back once and preserves real upstream failures", async () => {
+  const {serveImage} = await import("../src/image-response.js");
+  const source = new URL("https://cdn.shopify.com/test.jpg");
+  for (const [statuses, type, expected, count] of [
+    [[200], "image/jpeg", 200, 1],
+    [[401,200], "image/webp", 200, 2],
+    [[200,200], "text/html", 415, 2],
+    [[404,404], null, 404, 2],
+    [[502,410], null, 410, 2],
+    [[403,403], null, 403, 2],
+    [[502,503], null, 502, 2],
+    [[null,null], null, 502, 2]
+  ]) {
+    let calls = 0;
+    const fetchImage = async (url, opts) => {
+      assert.equal(url, source);
+      assert.equal(Boolean(opts?.cf.image), calls === 0);
+      const status = statuses[calls++];
+      if (!status) throw new Error("offline");
+      return new Response("data", {status, headers: type ? {"Content-Type":type} : {}});
+    };
+    const response = await serveImage(source, {width:800}, fetchImage);
+    assert.equal(response.status, expected);
+    assert.equal(calls, count);
+    assert.match(response.headers.get("Cache-Control"), expected === 200 ? /max-age/ : /no-store/);
+    await response.text();
+  }
+});
