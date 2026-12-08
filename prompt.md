@@ -22,6 +22,7 @@ Use this structure:
 ---
 title:
 slug:
+category:
 created:
 updated:
 image:
@@ -29,6 +30,9 @@ credit:
 ---
 
 - For people, always rewrite title as "Last Name, First Name" or the natural equivalent for the article language. Example: "Alexander McQueen" becomes "McQueen, Alexander".
+- Set exactly one primary category for every new or substantively revised article. Use one lowercase value: fashion, artists, institutions, or other. Do not write a list, translate the value, or invent a new one.
+- Classify the main subject: fashion for designers, labels, fashion events, and clothing or textile topics; artists for individual visual artists and art collectives not primarily covered as fashion; institutions for museums, galleries, archives, schools, and comparable cultural organizations. Use other when none fits.
+- Preserve an existing valid category unless it misclassifies the subject; add it when missing during a revision. The category belongs in frontmatter only. Adding or correcting it alone does not change the updated date.
 - slug, created, and updated must follow the project format.
 - updated is the only update date stored in frontmatter.
 - Do not add a separate ***Updated YYYY-MM-DD*** line after frontmatter.

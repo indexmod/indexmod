@@ -45,3 +45,18 @@ does not determine eligibility.
 - Google gets the updated list from the same sitemap URL. Use Search Console
   URL Inspection for individual high-priority pages rather than requesting
   every article separately.
+
+## Homepage topic selections
+
+The homepage still uses the manual `featuredTopics` list in
+`src/templates/index.js`. The editorial prompt now gives every new or
+substantively revised article one primary `category` in its Markdown
+frontmatter (`fashion`, `artists`, `institutions`, or `other`).
+Existing articles can gain the field during an editorial revision; there
+is no bulk backfill.
+
+For a future automatic rollout, take up to five ready articles in each
+configured homepage category, newest substantive update first (fall back to
+`created` when `updated` is absent). Skip uncategorized articles rather
+than inferring categories, and display `other` only if a section for it is
+deliberately added. This future rule is not enabled.
