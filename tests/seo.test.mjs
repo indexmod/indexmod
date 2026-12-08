@@ -245,9 +245,10 @@ test("homepage topic entrances promote only ready articles and preserve the alph
   });
   assert.equal((await warmSeoIndex(env)).status,200);
   const html = await (await request("https://indexmod.press/",env)).text();
-  const topics = html.match(/<nav[^>]+aria-labelledby="browse-topics"[\s\S]*?<\/nav>/)?.[0];
+  const topics = html.match(/<nav[^>]+aria-label="Featured articles"[\s\S]*?<\/nav>/)?.[0];
   assert.ok(topics);
-  assert.match(topics,/<h3>Fashion<\/h3>/);
+  assert.doesNotMatch(html,/Browse by topic/i);
+  assert.match(topics,/<h3 aria-level="2">Fashion<\/h3>/);
   assert.match(topics,/<a href="\/adire"[^>]*>Adire &amp; Textiles<\/a>/);
   assert.doesNotMatch(topics,/\/alex-da-corte|\/nicklas-skovgaard|\/emmelines|Artists|Institutions/);
   const directory = html.slice(html.indexOf('aria-label="Alphabetical index"'));

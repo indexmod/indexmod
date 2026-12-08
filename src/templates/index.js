@@ -91,11 +91,10 @@ function renderFeaturedTopics(pages) {
   if (!topics.length) return "";
 
   return `
-<nav class="index-intro" aria-labelledby="browse-topics">
-  <h2 id="browse-topics">Browse by topic</h2>
+<nav class="index-intro" aria-label="Featured articles">
   <div class="grid">
   ${topics.map(([title, picks]) => `<section class="col">
-    <h3>${escapeHtml(title)}</h3>
+    <h3 aria-level="2">${escapeHtml(title)}</h3>
     ${picks.map(page => `<a href="/${encodeURIComponent(page.slug)}">${escapeHtml(page.title || page.slug)}</a>`).join("\n    ")}
   </section>`).join("\n  ")}
   </div>
