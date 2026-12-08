@@ -373,3 +373,16 @@ test("image optimization falls back once and preserves real upstream failures", 
     await response.text();
   }
 });
+
+test("the homepage and article footers link to Indexmod On Air", async () => {
+  const env = fixtureEnv();
+  assert.equal((await warmSeoIndex(env)).status,200);
+  for (const path of ["/", "/sample"]) {
+    const response = await request("https://indexmod.press" + path, env);
+    assert.equal(response.status, 200);
+    const footer = (await response.text()).match(/<footer class="site-footer">[\s\S]*?<\/footer>/)?.[0];
+    assert.ok(footer, path);
+    assert.match(footer, /<a href="https:\/\/onair\.indexmod\.press\/"[^>]*>Listen on Air<\/a>/);
+    assert.match(footer, /<a href="\/legal"[^>]*>Legal<\/a>/);
+  }
+});
