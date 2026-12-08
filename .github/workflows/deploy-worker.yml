@@ -13,6 +13,11 @@ on:
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
+# The catalogue rebuild uses a shared staging object in R2.
+concurrency:
+  group: indexmod-worker-deploy-and-catalogue
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

@@ -374,7 +374,7 @@ test("image optimization falls back once and preserves real upstream failures", 
   }
 });
 
-test("the homepage and article footers link to Indexmod On Air", async () => {
+test("the homepage and article footers link to On Air and Mod Chat", async () => {
   const env = fixtureEnv();
   assert.equal((await warmSeoIndex(env)).status,200);
   for (const path of ["/", "/sample"]) {
@@ -383,6 +383,8 @@ test("the homepage and article footers link to Indexmod On Air", async () => {
     const footer = (await response.text()).match(/<footer class="site-footer">[\s\S]*?<\/footer>/)?.[0];
     assert.ok(footer, path);
     assert.match(footer, /<a href="https:\/\/onair\.indexmod\.press\/"[^>]*>Listen on Air<\/a>/);
+    assert.match(footer, /<a href="https:\/\/mod\.indexmod\.press\/"[^>]*>Mod Chat<\/a>/);
+    assert.doesNotMatch(footer, /footer-badge|XX лет/);
     assert.match(footer, /<a href="\/legal"[^>]*>Legal<\/a>/);
   }
 });
