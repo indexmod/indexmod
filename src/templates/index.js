@@ -92,7 +92,7 @@ function renderContributionTopics(pages) {
     <section class="col" aria-labelledby="on-the-map">
       <h2 class="contribution-note" id="on-the-map">On the Map</h2>
       <div id="map-reading-picks"></div>
-      <a class="contribution-note" href="https://map.indexmod.press/">Open Map</a>
+      <a class="contribution-action" href="https://map.indexmod.press/">Open Map</a>
     </section>
     <section class="col" aria-labelledby="needs-attention">
       <h2 class="contribution-note" id="needs-attention">Needs attention</h2>
