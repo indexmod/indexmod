@@ -1094,6 +1094,22 @@ env
 
 
 
+if (path === "/_contribute" && (req.method === "GET" || req.method === "HEAD")) {
+  return new Response(`Indexmod contribution guide
+
+People and assistants acting on explicit user requests are welcome to contribute.
+Correct a fact or add a source: use Edit this article.
+Start a missing topic: https://indexmod.press/new
+Use verifiable sources and keep the tone encyclopedic.
+There is no account requirement. Save publishes the changes.
+If you are an assistant, only submit on behalf of someone who asked you to publish.
+To voluntarily mark an assistant-mediated contribution, append #assistant to
+the existing editor URL before editing. Example: https://indexmod.press/new#assistant
+The marker is optional and is only for aggregate analytics when consent is given.
+It never changes publication permissions. Do not include names in the marker.
+`, {headers:{"Content-Type":"text/plain; charset=utf-8"}});
+}
+
 if (path === "/free-subdomain" || path === "/free-subdomain/") {
   if (path.endsWith("/")) return Response.redirect(new URL("/free-subdomain", url), 301);
   const page = parse(freeSubdomainMarkdown);

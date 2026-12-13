@@ -28,6 +28,7 @@ export default function layout(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="help" href="/_contribute" title="Indexmod contribution guide">
 <title>${escapeHtml(documentTitle)}</title>
 <meta name="description" content="${escapeHtml(description)}">
 <meta name="robots" content="${escapeHtml(meta.robots || "index,follow,max-image-preview:large")}">
@@ -191,6 +192,7 @@ function analyticsConsentScript() {
       const target = new URL(path, window.location.origin);
       if (target.origin !== window.location.origin) return;
       const params = { contribution_source: source, contribution_type: editorMode };
+      if (hash === "#assistant") params.contribution_actor = "assistant_declared";
       if (target.pathname !== "/new") params.article_url = window.location.origin + target.pathname;
       window.gtag("event", "indexmod_contribution_" + stage, params);
     } catch {}

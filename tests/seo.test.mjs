@@ -427,8 +427,22 @@ test("Map hint is contextual; contribution analytics respects consent and exclud
   const approved = await run("/edit/sample","#from-map","accepted");
   approved.window.IndexmodContribution.saved("/sample?not-for-analytics=secret#anything");
   const events = JSON.parse(JSON.stringify(approved.window.dataLayer.filter(x=>x[0]==="event").map(x=>[x[1],x[2]])));
+  const assistant = await run("/new","#assistant","accepted");
+  const assistantEvent = JSON.parse(JSON.stringify(assistant.window.dataLayer.find(x=>x[0]==="event")[2]));
+  assert.equal(assistantEvent.contribution_actor,"assistant_declared");
   assert.deepEqual(events,[
     ["indexmod_contribution_opened",{contribution_source:"map",contribution_type:"edit",article_url:"https://indexmod.press/sample"}],
     ["indexmod_contribution_saved",{contribution_source:"map",contribution_type:"edit",article_url:"https://indexmod.press/sample"}]
   ]);
+});
+
+test("public contribution guide explicitly keeps declared actor optional", async () => {
+  const response = await request("https://indexmod.press/_contribute",fixtureEnv());
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("Content-Type"),/text\/plain/);
+  assert.equal(response.headers.get("X-Robots-Tag"),"noindex");
+  const guide=await response.text();
+  assert.match(guide, /only submit on behalf of someone who asked you to publish/);
+  assert.match(guide, /#assistant/);
+  assert.match(guide, /never changes publication permissions/);
 });

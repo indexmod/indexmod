@@ -13,7 +13,7 @@ Write text here...
 
 return `
 
-<p class="contribution-note" data-contribution-editor="${page.storageSlug || page.slug ? "edit" : "new"}">No account needed. Changes go live when you save.</p>
+<p class="contribution-note" data-contribution-editor="${page.storageSlug || page.slug ? "edit" : "new"}">No account needed. Changes go live when you save. <a href="/_contribute">Guide</a></p>
 <textarea id="md">${escapeHtml(
 page.content || fallback
 )}</textarea>
