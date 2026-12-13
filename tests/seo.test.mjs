@@ -459,7 +459,7 @@ test("the campaign landing page is read-only, has sharing metadata, and uses the
   assert.match(html, /name="robots" content="noindex,follow"/);
   assert.match(html, /rel="canonical" href="https:\/\/indexmod\.press\/document-your-work"/);
   assert.match(html, /property="og:title" content="Document Your Work"/);
-  assert.match(html, /property="og:image" content="https:\/\/indexmod\.press\/assets\/document-your-work\.jpg"/);
+  assert.match(html, /property="og:image" content="https:\/\/indexmod\.press\/assets\/document-your-work-stickers\.jpg"/);
   assert.match(html, /property="og:image:type" content="image\/jpeg"/);
   assert.match(html, /property="og:url" content="https:\/\/indexmod\.press\/document-your-work"/);
   assert.match(html, /id="dyw-brief"[^>]+readonly/);
