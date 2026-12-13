@@ -87,9 +87,6 @@ ${c}
   <a href="/legal#cookies">Cookies</a>
   <a href="/legal#copyright">Copyright</a>
   <a href="/legal#contact">Contact</a>
-  <a class="footer-license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/" aria-label="Creative Commons BY-NC-SA 4.0">
-    <span aria-hidden="true">cc</span>
-  </a>
   <a href="https://mod.indexmod.press/">Mod Chat</a>
 </nav>
 </footer>
