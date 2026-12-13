@@ -60,7 +60,10 @@ test("public templates have one absolute query-free canonical and article edit a
       assert.doesNotMatch(html, /href="\/edit\//);
     }
     else assert.doesNotMatch(html, /href="\/new"/);
-    if (path === "/") assert.match(html, /Anyone can add or edit an article/);
+    if (path === "/") {
+      assert.match(html, /An independent encyclopedia anyone can edit\. No account needed\./);
+      assert.doesNotMatch(html, /Anyone can add or edit an article/);
+    }
     if (path === "/sample") assert.match(html, /data-map-contribution hidden/);
     if (path === "/") assert.doesNotMatch(html, /href="\/(?:empty|blank|hidden|draft|missing)/);
   }
