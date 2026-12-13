@@ -264,7 +264,7 @@ test("homepage topic entrances promote only ready articles and preserve the alph
   assert.match(topics,/>Needs attention<\/h2>/);
   assert.match(topics,/<a href="\/adire"[^>]*>Adire &amp; Textiles<\/a>/);
   assert.match(topics,/href="\/edit\/research#attention"/);
-  assert.match(topics,/<a href="\/hezi-ma">Hezi Ma<\/a>/);
+  assert.match(topics,/<a href="\/hezi-ma"[^>]*>Hezi Ma<\/a>/);
   assert.match(topics,/href="\/edit\/hezi-ma#attention"/);
   const pinned = await request("https://indexmod.press/hezi-ma",env);
   assert.equal(pinned.headers.get("X-Robots-Tag"),"noindex");
