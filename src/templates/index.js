@@ -33,10 +33,9 @@ export default function indexTemplate(pages = []) {
   let html = `
 <section class="index-intro">
 <h1>Indexmod Fashion and Art</h1>
-<p>Independent encyclopedia of fashion, art and design</p>
+<p>An independent encyclopedia anyone can edit. No account needed.</p>
 <p><a href="/free-subdomain">Open Call Free subdomain 2027</a></p>
 <p><strong>${pages.length}</strong> published entries${latestPage ? ` · Latest: <a href="/${encodeURI(latestPage.slug)}">${escapeHtml(latestPage.title)}</a>` : ""}</p>
-<p class="contribution-note">Anyone can add or edit an article. No account needed.</p>
 </section>
 
 ${renderContributionTopics(pages)}
