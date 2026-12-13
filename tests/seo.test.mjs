@@ -446,3 +446,26 @@ test("public contribution guide explicitly keeps declared actor optional", async
   assert.match(guide, /#assistant/);
   assert.match(guide, /never changes publication permissions/);
 });
+
+test("the campaign landing page is read-only, has sharing metadata, and uses the existing editor", async () => {
+  const env = fixtureEnv();
+  const url = "https://indexmod.press/document-your-work";
+  const before = [...env.PAGES.files];
+  const response = await request(url+"?utm_source=facebook", env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("X-Robots-Tag"), "noindex");
+  const html = await response.text();
+  assert.match(html, /<h1>Document Your Work<\/h1>/);
+  assert.match(html, /name="robots" content="noindex,follow"/);
+  assert.match(html, /rel="canonical" href="https:\/\/indexmod\.press\/document-your-work"/);
+  assert.match(html, /property="og:title" content="Document Your Work"/);
+  assert.match(html, /property="og:url" content="https:\/\/indexmod\.press\/document-your-work"/);
+  assert.match(html, /id="dyw-brief"[^>]+readonly/);
+  assert.match(html, /navigator\.clipboard\.writeText\(field\.value\)/);
+  assert.match(html, /href="\/new#assistant"/);
+  assert.match(html, /href="\/_contribute"/);
+  assert.equal((await request(url, env, {method:"HEAD"})).status, 200);
+  assert.equal((await request(url+"/?x=1", env)).headers.get("Location"), url+"?x=1");
+  assert.equal((await request("http://www.indexmod.press/document-your-work/", env)).headers.get("Location"), url);
+  assert.deepEqual([...env.PAGES.files], before);
+});

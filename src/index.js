@@ -37,6 +37,7 @@ import { serveImage } from "./image-response.js";
 
 
 import articleTemplate from "./templates/article.js";
+import documentYourWorkTemplate from "./templates/document-your-work.js";
 import adminPanelTemplate from "./templates/admin-panel.js";
 import adminPromptTemplate from "./templates/admin-prompt.js";
 import editorTemplate from "./templates/editor.js";
@@ -61,13 +62,13 @@ url.pathname;
 
 try {
 
-const target = redirectTarget(url);
+const target = redirectTarget(url, path === "/document-your-work/" ? "/document-your-work" : path);
 // Resolve article permalinks before redirecting a GET/HEAD, so host and
 // storage aliases reach the final URL in one hop. Never run a mutation first.
 if (target && (!["GET", "HEAD"].includes(req.method)
   || HOME_ALIASES.has(path.replace(/^\/+|\/+$/g, ""))
   || /^\/(?:(?:edit|admin|new)(?:\/|$)|_)/.test(path)
-  || ["/", "/robots.txt", "/sitemap.xml", "/indexing-manifest.json", "/legal", "/free-subdomain"].includes(path))) {
+  || ["/", "/robots.txt", "/sitemap.xml", "/indexing-manifest.json", "/legal", "/free-subdomain", "/document-your-work", "/document-your-work/"].includes(path))) {
   return Response.redirect(target, 301);
 }
 if (GONE_SLUGS.has(path.replace(/^\/+|\/+$/g, ""))) {
@@ -1110,6 +1111,16 @@ It never changes publication permissions. Do not include names in the marker.
 `, {headers:{"Content-Type":"text/plain; charset=utf-8"}});
 }
 
+if (path === "/document-your-work" && (req.method === "GET" || req.method === "HEAD")) {
+  const page = renderPage(documentYourWorkTemplate(), "", {
+    title: "Document Your Work",
+    description: "Use your assistant to help write or improve a sourced Indexmod article about a project, exhibition, publication, or work.",
+    slug: "document-your-work",
+    robots: "noindex,follow"
+  });
+  return req.method === "HEAD" ? new Response(null, page) : page;
+}
+
 if (path === "/free-subdomain" || path === "/free-subdomain/") {
   if (path.endsWith("/")) return Response.redirect(new URL("/free-subdomain", url), 301);
   const page = parse(freeSubdomainMarkdown);
@@ -1507,7 +1518,7 @@ export default {
   async fetch(req, env) {
     const response = await worker.fetch(req, env);
     const url = new URL(req.url);
-    const target = redirectTarget(url);
+    const target = redirectTarget(url, url.pathname === "/document-your-work/" ? "/document-your-work" : url.pathname);
     if (target && response.status !== 301) return Response.redirect(target, 301);
     // Includes editor errors and missing editor pages, not just rendered forms.
     if (url.pathname !== "/_media" && /^\/(?:edit(?:\/|$)|new(?:\/|$)|_)/.test(url.pathname)) {
