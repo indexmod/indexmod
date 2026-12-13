@@ -41,6 +41,8 @@ ${structuredData({ ...meta, title, description, url })}
 <style>
 .contribution-note, .actions .contribution-action {font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; line-height: 1.45;}
 .contribution-note {color:#505050;}
+.contribution-topic {display:flex;align-items:baseline;gap:.6rem;}
+.contribution-topic > a:last-child {white-space:nowrap;}
 .contribution-note a {color:inherit;text-decoration:underline;text-underline-offset:.18em;}
 </style>
 </head>
@@ -164,17 +166,19 @@ function analyticsConsentScript() {
   const key = "indexmod.analyticsConsent";
   const banner = document.getElementById("cookie-consent");
   let analyticsStarted = false;
-  const fromMap = window.location.hash === "#from-map";
+  const hash = window.location.hash;
+  const source = hash === "#from-map" ? "map" : hash === "#map-pick" ? "map_pick" :
+    hash === "#attention" ? "attention" : "site";
   const editor = document.querySelector("[data-contribution-editor]");
   const mode = editor?.dataset.contributionEditor;
   const editRoute = window.location.pathname.startsWith("/edit/");
   const editorMode = window.location.pathname === "/new" ? "new" : editRoute ? mode : "";
-  if (fromMap) {
+  if (source === "map" || source === "map_pick" || source === "attention") {
     const hint = document.querySelector("[data-map-contribution]");
     const edit = document.querySelector("[data-contribution-edit]");
     const inlineEdit = hint?.querySelector("[data-map-edit]");
     if (edit && inlineEdit) {
-      const href = edit.getAttribute("href") + "#from-map";
+      const href = edit.getAttribute("href") + hash;
       edit.setAttribute("href", href);
       inlineEdit.setAttribute("href", href);
       hint.hidden = false;
@@ -186,7 +190,7 @@ function analyticsConsentScript() {
     try {
       const target = new URL(path, window.location.origin);
       if (target.origin !== window.location.origin) return;
-      const params = { contribution_source: fromMap ? "map" : "site", contribution_type: editorMode };
+      const params = { contribution_source: source, contribution_type: editorMode };
       if (target.pathname !== "/new") params.article_url = window.location.origin + target.pathname;
       window.gtag("event", "indexmod_contribution_" + stage, params);
     } catch {}

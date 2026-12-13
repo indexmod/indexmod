@@ -1,9 +1,3 @@
-const featuredTopics = [
-  ["Fashion", ["adire", "ade-bakare", "nicklas-skovgaard"]],
-  ["Artists", ["ai-weiwei", "alex-da-corte", "yalda-afsah"]],
-  ["Institutions", ["j-randle-centre", "robert-blackburn-printmaking-workshop", "emmelines"]]
-];
-
 export default function indexTemplate(pages = []) {
   const latestPage = pages.reduce((latest, page) => {
     if (!latest || (page.updatedAt || 0) > (latest.updatedAt || 0)) {
@@ -45,7 +39,7 @@ export default function indexTemplate(pages = []) {
 <p class="contribution-note">Anyone can add or edit an article. No account needed.</p>
 </section>
 
-${renderFeaturedTopics(pages)}
+${renderContributionTopics(pages)}
 
 <nav class="alphabet" aria-label="Alphabetical index">
 ${letters.map(letter => `<a href="#letter-${encodeURIComponent(letter)}">${escapeHtml(letter)}</a>`).join("\n")}
@@ -79,27 +73,61 @@ ${letters.map(letter => `<a href="#letter-${encodeURIComponent(letter)}">${escap
   return html;
 }
 
-function renderFeaturedTopics(pages) {
-  // The alphabet remains a complete directory; only search-ready articles
-  // are promoted here. No new links are emitted for missing or stale picks.
-  const readyPages = new Map(
-    pages.filter(page => page.readiness === "ready").map(page => [page.slug, page])
-  );
-  const topics = featuredTopics.map(([title, slugs]) => [
-    title,
-    slugs.map(slug => readyPages.get(slug)).filter(Boolean)
-  ]).filter(([, picks]) => picks.length);
-  if (!topics.length) return "";
-
+function renderContributionTopics(pages) {
+  const ordinary = pages.filter(p => p.slug !== "legal" && p.slug !== "free-subdomain");
+  const createdTime = p => /^\d{4}-\d{2}-\d{2}$/.test(p.created || "") ? Date.parse(p.created) : NaN;
+  const recent = ordinary.filter(p => p.readiness === "ready" && Number.isFinite(createdTime(p)))
+    .sort((a,b) => createdTime(b) - createdTime(a) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0,3);
+  const attention = ordinary.filter(p => p.readiness === "research-stub")
+    .sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0,3);
+  const article = p => `<a href="/${encodeURIComponent(p.slug)}">${escapeHtml(p.title || p.slug)}</a>`;
+  const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-note" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
   return `
-<nav class="index-intro" aria-label="Featured articles">
+<section class="index-intro" aria-label="Read and contribute">
   <div class="grid">
-  ${topics.map(([title, picks]) => `<section class="col">
-    <h3 aria-level="2">${escapeHtml(title)}</h3>
-    ${picks.map(page => `<a href="/${encodeURIComponent(page.slug)}">${escapeHtml(page.title || page.slug)}</a>`).join("\n    ")}
-  </section>`).join("\n  ")}
+    <section class="col" aria-labelledby="latest-created">
+      <h2 class="contribution-note" id="latest-created">Recently added</h2>
+      ${recent.length ? recent.map(article).join("\n      ") : '<p class="contribution-note">Find an article in the index below.</p>'}
+    </section>
+    <section class="col" aria-labelledby="on-the-map">
+      <h2 class="contribution-note" id="on-the-map">On the Map</h2>
+      <div id="map-reading-picks"></div>
+      <a class="contribution-note" href="https://map.indexmod.press/">Open Map</a>
+    </section>
+    <section class="col" aria-labelledby="needs-attention">
+      <h2 class="contribution-note" id="needs-attention">Needs attention</h2>
+      ${attention.length ? attention.map(editable).join("\n      ") : '<p class="contribution-note">Spotted a missing detail? Open any article to edit it.</p>'}
+    </section>
   </div>
-</nav>`;
+</section>
+<script>
+(() => {
+  const showPicks = () => {
+  const picks = document.getElementById("map-reading-picks");
+  if (!picks) return;
+  const directory = new Map(Array.from(document.querySelectorAll(".index-group a"), link => [link.pathname, link.textContent]));
+  fetch("https://map.indexmod.press/api/reading-picks", {credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(3500)})
+    .then(res => res.ok ? res.json() : [])
+    .then(urls => {
+      if (!Array.isArray(urls)) return;
+      for (const value of urls) {
+        try {
+          const url = new URL(value);
+          const title = directory.get(url.pathname);
+          if (!title || url.origin !== window.location.origin) continue;
+          const link = document.createElement("a");
+          link.href = url.pathname + "#map-pick";
+          link.textContent = title;
+          picks.appendChild(link);
+          if (picks.childElementCount >= 3) break;
+        } catch {}
+      }
+    }).catch(() => {});
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showPicks, {once:true});
+  else showPicks();
+})();
+</script>`;
 }
 
 function escapeHtml(value = "") {

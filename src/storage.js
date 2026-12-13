@@ -403,6 +403,7 @@ const batch = await Promise.all(markdownObjects.map(async object => {
   return {
     slug,
     title: parsed.title || storageSlug,
+    created: parsed.created || "",
     robots: parsed.robots,
     draft: parsed.draft,
     placeholder: isPlaceholder(parsed.content),
@@ -602,6 +603,7 @@ permalink || slug,
 
 title:
 parsed.title || slug,
+created: parsed.created || "",
 robots: parsed.robots,
 draft: parsed.draft,
 placeholder: isPlaceholder(parsed.content),
@@ -1152,6 +1154,7 @@ fm.title || "",
 slug:
 fm.slug || "",
 
+created: fm.created || "",
 
 robots: fm.robots || "",
 draft: fm.draft === "true",

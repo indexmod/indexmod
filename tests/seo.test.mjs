@@ -245,18 +245,22 @@ Use headings for main sections and subsections.`);
 
 test("homepage topic entrances promote only ready articles and preserve the alphabetical directory", async () => {
   const env = fixtureEnv({
-    "adire.md": "---\ntitle: Adire & Textiles\n---\nAdire is a Yoruba resist-dyed textile.",
+    "adire.md": "---\ntitle: Adire & Textiles\ncreated: 2026-11-02\n---\nAdire is a Yoruba resist-dyed textile.",
     "alex-da-corte.md": "---\ntitle: Alex Da Corte\neditorial_status: template\n---\nAn article being prepared by the editors.",
+    "research.md": "---\ntitle: Research candidate\n---\nFurther identification is needed before a reliable biography can be written.",
     "emmelines.md": "---\ntitle: Emmelines\nrobots: noindex,follow\n---\nAn exhibition space in New York."
   });
   assert.equal((await warmSeoIndex(env)).status,200);
   const html = await (await request("https://indexmod.press/",env)).text();
-  const topics = html.match(/<nav[^>]+aria-label="Featured articles"[\s\S]*?<\/nav>/)?.[0];
+  const topics = html.slice(html.indexOf('aria-label="Read and contribute"'), html.indexOf('aria-label="Alphabetical index"'));
   assert.ok(topics);
   assert.doesNotMatch(html,/Browse by topic/i);
-  assert.match(topics,/<h3 aria-level="2">Fashion<\/h3>/);
+  assert.match(topics,/>Recently added<\/h2>/);
+  assert.match(topics,/>On the Map<\/h2>/);
+  assert.match(topics,/>Needs attention<\/h2>/);
   assert.match(topics,/<a href="\/adire"[^>]*>Adire &amp; Textiles<\/a>/);
-  assert.doesNotMatch(topics,/\/alex-da-corte|\/nicklas-skovgaard|\/emmelines|Artists|Institutions/);
+  assert.match(topics,/href="\/edit\/research#attention"/);
+  assert.doesNotMatch(topics,/\/alex-da-corte|\/nicklas-skovaard|\/emmelines/);
   const directory = html.slice(html.indexOf('aria-label="Alphabetical index"'));
   assert.match(directory,/href="\/adire"/);
   assert.match(directory,/href="\/alex-da-corte"/);

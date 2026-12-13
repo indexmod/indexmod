@@ -604,6 +604,7 @@ env,
 {
 slug:permalink,
 title:next.title || permalink,
+created:next.created,
 robots:next.catalogRobots,
 readiness:next.readiness,
 draft:next.draft,
@@ -1002,6 +1003,7 @@ slug,
 
 title:
 page.title || slug,
+created: page.created,
 robots: page.catalogRobots,
 readiness: page.readiness,
 draft: page.draft,
