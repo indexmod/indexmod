@@ -46,9 +46,9 @@ test("public templates have one absolute query-free canonical and article edit a
     assert.deepEqual(canonicals, ["https://indexmod.press"+encodeURI(path)]);
     assert.match(response.headers.get("Cache-Control"),/s-maxage=3600/);
     assert.doesNotMatch(html, /href="\/(?:home(?:"|\/)|index(?:"|\/)|new-page(?:"|\/))/);
-    if (path === "/sample") assert.match(html, /href="\/edit\/sample"[^>]*>\s*Edit\s*<\/a>/);
-    if (path === "/тема") assert.match(html, /href="\/edit\/%D1%82%D0%B5%D0%BC%D0%B0"[^>]*>\s*Edit\s*<\/a>/);
-    if (path === "/legal") assert.match(html, /href="\/edit\/legal"[^>]*>\s*Edit\s*<\/a>/);
+    if (path === "/sample") assert.match(html, /href="\/edit\/sample"[^>]*>\s*Edit this article\s*<\/a>/);
+    if (path === "/тема") assert.match(html, /href="\/edit\/%D1%82%D0%B5%D0%BC%D0%B0"[^>]*>\s*Edit this article\s*<\/a>/);
+    if (path === "/legal") assert.match(html, /href="\/edit\/legal"[^>]*>\s*Edit this article\s*<\/a>/);
     if (path !== "/" && path !== "/legal") {
       const articleURL = `https://indexmod.press${encodeURI(path)}`;
       assert.match(html, new RegExp(`<div class="site-brand">[\\s\\S]*?<a class="map-dot" href="https://map\\.indexmod\\.press/\\?add=${encodeURIComponent(articleURL)}"[^>]*aria-label="Map — add this article"`));
@@ -56,10 +56,12 @@ test("public templates have one absolute query-free canonical and article edit a
     }
     if (path === "/") {
       assert.doesNotMatch(html, /class="map-dot"/);
-      assert.match(html, /class="actions">\s*<a href="\/new"[^>]*>New<\/a>/);
+      assert.match(html, /class="actions">\s*<a [^>]*href="\/new"[^>]*>New article<\/a>/);
       assert.doesNotMatch(html, /href="\/edit\//);
     }
     else assert.doesNotMatch(html, /href="\/new"/);
+    if (path === "/") assert.match(html, /Anyone can add or edit an article/);
+    if (path === "/sample") assert.match(html, /data-map-contribution hidden/);
     if (path === "/") assert.doesNotMatch(html, /href="\/(?:empty|blank|hidden|draft|missing)/);
   }
 });
@@ -67,7 +69,11 @@ test("public templates have one absolute query-free canonical and article edit a
 test("New on the home page opens the article editor", async () => {
   const response = await request("https://indexmod.press/new", fixtureEnv());
   assert.equal(response.status, 200);
-  assert.match(await response.text(), /<textarea id="md">/);
+  const html = await response.text();
+  assert.match(html, /<textarea id="md">/);
+  assert.match(html, /data-contribution-editor="new"/);
+  assert.match(html, /No account needed\. Changes go live when you save/);
+  assert.match(html, /if\(!result\?\.ok \|\| !savedUrl\)/);
 });
 
 test("edit pages remain crawlable but always have an HTTP noindex header", async () => {
@@ -387,4 +393,38 @@ test("the homepage and article footers link to On Air and Mod Chat", async () =>
     assert.doesNotMatch(footer, /footer-badge|XX лет/);
     assert.match(footer, /<a href="\/legal"[^>]*>Legal<\/a>/);
   }
+});
+
+import vm from "node:vm";
+
+test("Map hint is contextual; contribution analytics respects consent and excludes draft text", async () => {
+  const env = fixtureEnv();
+  const run = async (path, hash, consent) => {
+    const html = await (await request("https://indexmod.press"+path,env)).text();
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const action = {href:"/edit/sample",getAttribute(){ return this.href; },setAttribute(_,v){this.href=v;}};
+    const inline = {...action};
+    const hint = {hidden:true,querySelector:()=>inline};
+    const editor = path === "/new" || path.startsWith("/edit/") ? {dataset:{contributionEditor:path === "/new"?"new":"edit"}} : null;
+    const window = {location:{pathname:path,hash,origin:"https://indexmod.press"},localStorage:{getItem:()=>consent}};
+    const document = {getElementById:()=>null, querySelector:s=>({"[data-map-contribution]":hint,"[data-contribution-edit]":action,"[data-contribution-editor]":editor})[s],createElement:()=>({}),head:{appendChild(){}}};
+    vm.runInNewContext(scripts.at(-1)[1],{window,document,URL});
+    return {window,hint,action,inline};
+  };
+  const article = await run("/sample","#from-map","rejected");
+  assert.equal(article.hint.hidden,false);
+  assert.equal(article.action.href,"/edit/sample#from-map");
+  assert.equal(article.inline.href,article.action.href);
+  assert.equal(article.window.gtag,undefined);
+  assert.equal((await run("/sample","","accepted")).hint.hidden,true);
+  const rejected = await run("/edit/sample","#from-map","rejected");
+  rejected.window.IndexmodContribution.saved("/sample");
+  assert.equal(rejected.window.dataLayer,undefined);
+  const approved = await run("/edit/sample","#from-map","accepted");
+  approved.window.IndexmodContribution.saved("/sample?not-for-analytics=secret#anything");
+  const events = JSON.parse(JSON.stringify(approved.window.dataLayer.filter(x=>x[0]==="event").map(x=>[x[1],x[2]])));
+  assert.deepEqual(events,[
+    ["indexmod_contribution_opened",{contribution_source:"map",contribution_type:"edit",article_url:"https://indexmod.press/sample"}],
+    ["indexmod_contribution_saved",{contribution_source:"map",contribution_type:"edit",article_url:"https://indexmod.press/sample"}]
+  ]);
 });

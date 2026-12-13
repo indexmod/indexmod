@@ -38,6 +38,11 @@ ${structuredData({ ...meta, title, description, url })}
 <link rel="stylesheet" href="${styleHref("/styles/view.css")}">
 <link rel="stylesheet" href="${styleHref("/styles/editor.css")}">
 <link rel="stylesheet" href="${styleHref("/styles/index.css")}">
+<style>
+.contribution-note, .actions .contribution-action {font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; line-height: 1.45;}
+.contribution-note {color:#505050;}
+.contribution-note a {color:inherit;text-decoration:underline;text-underline-offset:.18em;}
+</style>
 </head>
 <body>
 ${statusHeader()}
@@ -118,7 +123,7 @@ function versionStyleLinks(html) {
 
 function openLinksInNewTabs(html = "") {
   return String(html).replace(/<a\b([^>]*)>/gi, (match, attributes) => {
-    if (/\shref\s*=\s*["']\/edit(?:\/|["'?])/i.test(attributes)) {
+    if (/\sdata-contribution-edit(?:\s|$)/i.test(attributes) || /\shref\s*=\s*["']\/(?:edit(?:\/|["'?])|new["'?])/i.test(attributes)) {
       return match;
     }
 
@@ -159,6 +164,35 @@ function analyticsConsentScript() {
   const key = "indexmod.analyticsConsent";
   const banner = document.getElementById("cookie-consent");
   let analyticsStarted = false;
+  const fromMap = window.location.hash === "#from-map";
+  const editor = document.querySelector("[data-contribution-editor]");
+  const mode = editor?.dataset.contributionEditor;
+  const editRoute = window.location.pathname.startsWith("/edit/");
+  const editorMode = window.location.pathname === "/new" ? "new" : editRoute ? mode : "";
+  if (fromMap) {
+    const hint = document.querySelector("[data-map-contribution]");
+    const edit = document.querySelector("[data-contribution-edit]");
+    const inlineEdit = hint?.querySelector("[data-map-edit]");
+    if (edit && inlineEdit) {
+      const href = edit.getAttribute("href") + "#from-map";
+      edit.setAttribute("href", href);
+      inlineEdit.setAttribute("href", href);
+      hint.hidden = false;
+    }
+  }
+
+  function trackContribution(stage, path) {
+    if (!analyticsStarted || !["new", "edit"].includes(editorMode)) return;
+    try {
+      const target = new URL(path, window.location.origin);
+      if (target.origin !== window.location.origin) return;
+      const params = { contribution_source: fromMap ? "map" : "site", contribution_type: editorMode };
+      if (target.pathname !== "/new") params.article_url = window.location.origin + target.pathname;
+      window.gtag("event", "indexmod_contribution_" + stage, params);
+    } catch {}
+  }
+
+  window.IndexmodContribution = { saved: path => trackContribution("saved", path) };
 
   function storedConsent(){
     try {
@@ -215,6 +249,8 @@ function analyticsConsentScript() {
     analyticsStarted = true;
     startGoogleTagManager();
     startGoogleAnalytics();
+    const path = editRoute ? window.location.pathname.slice("/edit".length) : window.location.pathname;
+    trackContribution("opened", path);
   }
 
   if(storedConsent() === "accepted"){

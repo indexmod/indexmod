@@ -42,6 +42,7 @@ export default function indexTemplate(pages = []) {
 <p>Independent encyclopedia of fashion, art and design</p>
 <p><a href="/free-subdomain">Open Call Free subdomain 2027</a></p>
 <p><strong>${pages.length}</strong> published entries${latestPage ? ` · Latest: <a href="/${encodeURI(latestPage.slug)}">${escapeHtml(latestPage.title)}</a>` : ""}</p>
+<p class="contribution-note">Anyone can add or edit an article. No account needed.</p>
 </section>
 
 ${renderFeaturedTopics(pages)}

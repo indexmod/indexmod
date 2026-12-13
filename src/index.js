@@ -1595,7 +1595,7 @@ updated:page.updated
 }
 
 function articleActions(permalink) {
-  return `<a href="/edit/${encodeURIComponent(permalink)}">Edit</a>`;
+  return `<a class="contribution-action" data-contribution-edit href="/edit/${encodeURIComponent(permalink)}">Edit this article</a>`;
 }
 
 function articleMapLink(permalink) {

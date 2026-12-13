@@ -13,6 +13,7 @@ Write text here...
 
 return `
 
+<p class="contribution-note" data-contribution-editor="${page.storageSlug || page.slug ? "edit" : "new"}">No account needed. Changes go live when you save.</p>
 <textarea id="md">${escapeHtml(
 page.content || fallback
 )}</textarea>
@@ -169,7 +170,7 @@ const savedUrl =
 
 
 
-if(!savedUrl){
+if(!result?.ok || !savedUrl){
 
 alert(
 "Save error: saved page URL missing"
@@ -180,10 +181,12 @@ return;
 
 
 
+window.IndexmodContribution?.saved(savedUrl);
+
 if(window.IndexmodStatus){
 
 window.IndexmodStatus.show(
-"Opening page ******"
+"Saved. Opening article…"
 );
 
 }
