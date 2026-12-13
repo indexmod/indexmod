@@ -13,3 +13,6 @@ OG_IMAGE_FORMAT = "jpeg"
 [[r2_buckets]]
 binding = "PAGES"
 bucket_name = "indexmod"
+
+[assets]
+directory = "./campaign-public"

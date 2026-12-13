@@ -1116,6 +1116,7 @@ if (path === "/document-your-work" && (req.method === "GET" || req.method === "H
     title: "Document Your Work",
     description: "Use your assistant to help write or improve a sourced Indexmod article about a project, exhibition, publication, or work.",
     slug: "document-your-work",
+    socialImage: "https://indexmod.press/assets/document-your-work.jpg",
     robots: "noindex,follow"
   });
   return req.method === "HEAD" ? new Response(null, page) : page;
