@@ -79,6 +79,9 @@ function renderContributionTopics(pages) {
     .sort((a,b) => createdTime(b) - createdTime(a) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0,3);
   const attention = ordinary.filter(p => p.readiness === "research-stub")
     .sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0,3);
+  // Editorial picks stay separate from the catalogue and indexing policy.
+  const pinned = ordinary.find(p => p.slug === "hezi-ma" && p.readiness === "starter-template");
+  if (pinned) attention.unshift(pinned);
   const article = p => `<a href="/${encodeURIComponent(p.slug)}">${escapeHtml(p.title || p.slug)}</a>`;
   const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-action" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
   return `

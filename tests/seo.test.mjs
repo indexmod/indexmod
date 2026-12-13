@@ -250,6 +250,7 @@ test("homepage topic entrances promote only ready articles and preserve the alph
   const env = fixtureEnv({
     "adire.md": "---\ntitle: Adire & Textiles\ncreated: 2026-11-02\n---\nAdire is a Yoruba resist-dyed textile.",
     "alex-da-corte.md": "---\ntitle: Alex Da Corte\neditorial_status: template\n---\nAn article being prepared by the editors.",
+    "hezi-ma.md": "---\ntitle: Hezi Ma\n---\nThis is a starter template for the Indexmod article **Hezi Ma**.\n\nThe article has not yet been completed.\n\n## Minimal Markdown Guide\n\nUse headings.",
     "research.md": "---\ntitle: Research candidate\n---\nFurther identification is needed before a reliable biography can be written.",
     "emmelines.md": "---\ntitle: Emmelines\nrobots: noindex,follow\n---\nAn exhibition space in New York."
   });
@@ -263,6 +264,14 @@ test("homepage topic entrances promote only ready articles and preserve the alph
   assert.match(topics,/>Needs attention<\/h2>/);
   assert.match(topics,/<a href="\/adire"[^>]*>Adire &amp; Textiles<\/a>/);
   assert.match(topics,/href="\/edit\/research#attention"/);
+  assert.match(topics,/<a href="\/hezi-ma">Hezi Ma<\/a>/);
+  assert.match(topics,/href="\/edit\/hezi-ma#attention"/);
+  const pinned = await request("https://indexmod.press/hezi-ma",env);
+  assert.equal(pinned.headers.get("X-Robots-Tag"),"noindex");
+  const xml = await (await request("https://indexmod.press/sitemap.xml",env)).text();
+  assert.doesNotMatch(xml,/\/hezi-ma\s*</);
+  const manifest = await (await request("https://indexmod.press/indexing-manifest.json",env)).json();
+  assert.equal(manifest.articles.some(page => page.slug === "hezi-ma"),false);
   assert.doesNotMatch(topics,/\/alex-da-corte|\/nicklas-skovaard|\/emmelines/);
   const directory = html.slice(html.indexOf('aria-label="Alphabetical index"'));
   assert.match(directory,/href="\/adire"/);
