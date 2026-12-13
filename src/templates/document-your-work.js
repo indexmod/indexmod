@@ -17,8 +17,7 @@ export default function documentYourWorkTemplate() {
 .dyw .dyw-label {display:block; margin-top:1.75rem;}
 .dyw textarea {display:block; box-sizing:border-box; width:100%; min-height:18rem; padding:.85rem; margin:.42rem 0 .85rem; resize:vertical; border:1px solid #757575; border-radius:0; background:#fff; color:#191919; font:.9rem/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
 .dyw .dyw-controls {display:flex; align-items:center; flex-wrap:wrap; gap:.4rem 1.3rem;}
-.dyw .dyw-controls a,.dyw button {color:inherit; text-decoration:underline; text-underline-offset:.2em;}
-.dyw button {padding:.25rem 0; border:0; background:none; font:inherit; cursor:pointer;}
+.dyw button {padding:.25rem 0; border:0; background:none; cursor:pointer;}
 .dyw .dyw-status {min-height:1.2em; margin:.25rem 0 0;}
 .dyw :focus-visible {outline:2px solid currentColor; outline-offset:3px;}
 </style>
@@ -30,9 +29,9 @@ export default function documentYourWorkTemplate() {
   <label class="dyw-label" for="dyw-brief">Brief for your assistant</label>
   <textarea id="dyw-brief" rows="12" readonly spellcheck="false">${brief}</textarea>
   <div class="dyw-controls">
-    <button id="dyw-copy" type="button" hidden>Copy the brief</button>
-    <a target="_self" href="/new#assistant">Open the article editor</a>
-    <a target="_self" href="/_contribute">Contribution guide</a>
+    <button class="contribution-action" id="dyw-copy" type="button" hidden>Copy the brief</button>
+    <a class="contribution-action" target="_self" href="/new#assistant">Open the article editor</a>
+    <a class="contribution-action" target="_self" href="/_contribute">Contribution guide</a>
   </div>
   <p class="dyw-status" id="dyw-status" role="status"></p>
 </article>

@@ -1163,7 +1163,7 @@ await getAdminPrompt(env)
 
 
 `
-<button onclick="save()">
+<button class="contribution-action" type="button" onclick="save()">
 Save
 </button>
 `,
@@ -1268,7 +1268,7 @@ storageSlug
 
 
 `
-<button onclick="save()">
+<button class="contribution-action" type="button" onclick="save()">
 Save
 </button>
 `,
@@ -1326,7 +1326,7 @@ await getAdminPrompt(env)
 
 
 `
-<button onclick="save()">
+<button class="contribution-action" type="button" onclick="save()">
 Save
 </button>
 `,
@@ -1438,7 +1438,7 @@ await getAdminPrompt(env)
 
 
 `
-<button onclick="save()">
+<button class="contribution-action" type="button" onclick="save()">
 Save
 </button>
 `,

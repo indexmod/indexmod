@@ -40,11 +40,23 @@ ${structuredData({ ...meta, title, description, url })}
 <link rel="stylesheet" href="${styleHref("/styles/editor.css")}">
 <link rel="stylesheet" href="${styleHref("/styles/index.css")}">
 <style>
-.contribution-note, .actions .contribution-action {font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; line-height: 1.45;}
+.contribution-note, .contribution-action {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .82rem;
+  line-height: 1.45;
+}
 .contribution-note {color:#505050;}
 .contribution-topic {display:flex;align-items:baseline;gap:.6rem;}
 .contribution-topic > a:last-child {white-space:nowrap;}
-.contribution-note a {color:inherit;text-decoration:underline;text-underline-offset:.18em;}
+.contribution-action, .contribution-note a {
+  color: #1a73e8;
+  font-weight: 600;
+  text-decoration: none;
+}
+.contribution-action:focus-visible, .contribution-note a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
 </style>
 </head>
 <body>

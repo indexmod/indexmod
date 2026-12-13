@@ -471,3 +471,22 @@ test("the campaign landing page is read-only, has sharing metadata, and uses the
   assert.equal((await request("http://www.indexmod.press/document-your-work/", env)).headers.get("Location"), url);
   assert.deepEqual([...env.PAGES.files], before);
 });
+
+test("editor and article actions use the shared contribution design", async () => {
+  const env = fixtureEnv();
+  assert.equal((await warmSeoIndex(env)).status, 200);
+  const htmlFor = async (path) => (await request("https://indexmod.press" + path, env)).text();
+  const [home, article, edit, create, missing, campaign] = await Promise.all(
+    ["/", "/sample", "/edit/sample", "/new", "/not-a-published-title", "/document-your-work"].map(htmlFor)
+  );
+  for (const html of [edit, create, missing]) {
+    assert.match(html, /<button class="contribution-action" type="button" onclick="save\(\)">\s*Save\s*<\/button>/);
+  }
+  assert.match(home, /<a class="contribution-action" href="\/new">New article<\/a>/);
+  assert.match(article, /<a class="contribution-action" data-contribution-edit/);
+  assert.match(article, /<p class="contribution-note" data-map-contribution hidden>.*<a data-map-edit/);
+  assert.match(edit, /class="contribution-note" data-contribution-editor="edit".*<a href="\/_contribute"/);
+  assert.match(campaign, /class="contribution-action"[^>]+href="\/new#assistant"/);
+  assert.match(edit, /\.contribution-note, \.contribution-action \{[^}]*monospace/);
+  assert.match(edit, /\.contribution-action, \.contribution-note a \{[^}]*color:\s*#1a73e8;[^}]*font-weight:\s*600;[^}]*text-decoration:\s*none;/);
+});

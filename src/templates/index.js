@@ -81,7 +81,7 @@ function renderContributionTopics(pages) {
   const attention = ordinary.filter(p => p.readiness === "research-stub")
     .sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0,3);
   const article = p => `<a href="/${encodeURIComponent(p.slug)}">${escapeHtml(p.title || p.slug)}</a>`;
-  const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-note" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
+  const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-action" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
   return `
 <section class="index-intro" aria-label="Read and contribute">
   <div class="grid">
