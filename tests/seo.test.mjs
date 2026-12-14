@@ -442,6 +442,17 @@ test("Map hint is contextual; contribution analytics respects consent and exclud
   const assistant = await run("/new","#assistant","accepted");
   const assistantEvent = JSON.parse(JSON.stringify(assistant.window.dataLayer.find(x=>x[0]==="event")[2]));
   assert.equal(assistantEvent.contribution_actor,"assistant_declared");
+  assistant.window.IndexmodContribution.saved("/sample");
+  assert.equal(assistant.window.dataLayer.find(x=>x[1]==="indexmod_contribution_saved")[2].contribution_actor,"assistant_declared");
+  const portal = await (await request("https://indexmod.press/document-your-work",env)).text();
+  const ordinaryEditor = new URL(portal.match(/<a [^>]*href="([^"]+)"[^>]*>Open the article editor<\/a>/)[1],"https://indexmod.press");
+  const ordinary = await run(ordinaryEditor.pathname,ordinaryEditor.hash,"accepted");
+  ordinary.window.IndexmodContribution.saved("/sample");
+  const untagged = JSON.parse(JSON.stringify(ordinary.window.dataLayer.filter(x=>x[0]==="event").map(x=>[x[1],x[2]])));
+  assert.deepEqual(untagged,[
+    ["indexmod_contribution_opened",{contribution_source:"site",contribution_type:"new"}],
+    ["indexmod_contribution_saved",{contribution_source:"site",contribution_type:"new",article_url:"https://indexmod.press/sample"}]
+  ]);
   assert.deepEqual(events,[
     ["indexmod_contribution_opened",{contribution_source:"map",contribution_type:"edit",article_url:"https://indexmod.press/sample"}],
     ["indexmod_contribution_saved",{contribution_source:"map",contribution_type:"edit",article_url:"https://indexmod.press/sample"}]
@@ -476,7 +487,8 @@ test("the campaign landing page is read-only, has sharing metadata, and uses the
   assert.match(html, /property="og:url" content="https:\/\/indexmod\.press\/document-your-work"/);
   assert.match(html, /id="dyw-brief"[^>]+readonly/);
   assert.match(html, /navigator\.clipboard\.writeText\(field\.value\)/);
-  assert.match(html, /href="\/new#assistant"/);
+  assert.match(html, /href="\/new"[^>]*>Open the article editor<\/a>/);
+  assert.match(html, /optionally append #assistant/);
   assert.match(html, /href="\/_contribute"/);
   assert.equal((await request(url, env, {method:"HEAD"})).status, 200);
   assert.equal((await request(url+"/?x=1", env)).headers.get("Location"), url+"?x=1");
@@ -498,7 +510,7 @@ test("editor and article actions use the shared contribution design", async () =
   assert.match(article, /<a class="contribution-action" data-contribution-edit/);
   assert.match(article, /<p class="contribution-note" data-map-contribution hidden>.*<a data-map-edit/);
   assert.match(edit, /class="contribution-note" data-contribution-editor="edit".*<a href="\/_contribute"/);
-  assert.match(campaign, /class="contribution-action"[^>]+href="\/new#assistant"/);
+  assert.match(campaign, /class="contribution-action"[^>]+href="\/new"/);
   assert.match(edit, /\.contribution-note, \.contribution-action \{[^}]*monospace/);
   assert.match(edit, /\.contribution-action, \.contribution-note a \{[^}]*color:\s*#1a73e8;[^}]*font-weight:\s*600;[^}]*text-decoration:\s*none;/);
 });

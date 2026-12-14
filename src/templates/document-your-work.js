@@ -30,7 +30,7 @@ export default function documentYourWorkTemplate() {
   <textarea id="dyw-brief" rows="12" readonly spellcheck="false">${brief}</textarea>
   <div class="dyw-controls">
     <button class="contribution-action" id="dyw-copy" type="button" hidden>Copy the brief</button>
-    <a class="contribution-action" target="_self" href="/new#assistant">Open the article editor</a>
+    <a class="contribution-action" target="_self" href="/new">Open the article editor</a>
     <a class="contribution-action" target="_self" href="/_contribute">Contribution guide</a>
   </div>
   <p class="dyw-status" id="dyw-status" role="status"></p>
