@@ -174,3 +174,26 @@ test("production entry points end to end: create+edit only after authorized revi
     assert.equal(files.get(name+".md"),newer);
   } finally {db.close();}
 });
+
+
+test("gateway admin is in English and the traffic report remains in Russian", async () => {
+  const {env}=await publicFixture();
+  const init={headers:{Authorization:"Basic "+btoa("admin:mock-only-secret")}};
+  const gateway=await call("/admin/agents",init,env);
+  assert.equal(gateway.status,200);
+  const html=await gateway.text();
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /<h1>Agent Gateway<\/h1>/);
+  assert.match(html, /<h2>Proposal review<\/h2>/);
+  assert.match(html, /No proposals yet\./);
+  assert.match(html, /Approve and publish/);
+  assert.match(html, /Traffic statistics/);
+  assert.match(html, /noindex,nofollow/);
+  assert.doesNotMatch(html, /[А-Яа-яЁё]/u);
+  const traffic=await call("/admin/traffic",init,env);
+  assert.equal(traffic.status,200);
+  assert.match(await traffic.text(), /<html lang="ru">/);
+  const panel=await call("/admin/panel",init,env);
+  assert.equal(panel.status,200);
+  assert.match(await panel.text(), /href="\/admin\/agents"[^>]*>Agent Gateway<\/a>/);
+});
