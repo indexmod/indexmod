@@ -31,6 +31,7 @@ export default function layout(
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="help" href="/_contribute" title="Indexmod contribution guide">
+<link rel="service-desc" href="/.well-known/indexmod-agent.json" type="application/json">
 <title>${escapeHtml(documentTitle)}</title>
 <meta name="description" content="${escapeHtml(description)}">
 <meta name="robots" content="${escapeHtml(meta.robots || "index,follow,max-image-preview:large")}">
@@ -59,6 +60,11 @@ ${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/index.css")}">
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
+.article-actions {display:flex;flex-wrap:wrap;align-items:baseline;gap:.45rem 1rem;margin:.5rem 0 1rem;}
+.article-task-copy {border:0;background:none;padding:0;cursor:pointer;text-align:left;}
+.article-task-status:empty {display:none;}
+.article-task-fallback[hidden] {display:none;}
+.article-task-fallback textarea {display:block;width:100%;max-width:38rem;box-sizing:border-box;font:inherit;margin:.5rem 0 1rem;}
 </style>
 ${admin ? adminCss : ""}
 </head>
@@ -187,15 +193,8 @@ function analyticsConsentScript() {
   const editRoute = window.location.pathname.startsWith("/edit/");
   const editorMode = window.location.pathname === "/new" ? "new" : editRoute ? mode : "";
   if (source === "map" || source === "map_pick" || source === "attention") {
-    const hint = document.querySelector("[data-map-contribution]");
     const edit = document.querySelector("[data-contribution-edit]");
-    const inlineEdit = hint?.querySelector("[data-map-edit]");
-    if (edit && inlineEdit) {
-      const href = edit.getAttribute("href") + hash;
-      edit.setAttribute("href", href);
-      inlineEdit.setAttribute("href", href);
-      hint.hidden = false;
-    }
+    if (edit) edit.setAttribute("href", edit.getAttribute("href") + hash);
   }
 
   function trackContribution(stage, path) {

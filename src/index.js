@@ -1619,7 +1619,7 @@ slug:permalink
 return (
 await renderPage(
 html,
-articleActions(permalink),
+"",
 buildMeta({
 title:page.seoTitle || page.title || permalink,
 language:page.language,
@@ -1664,7 +1664,7 @@ slug:permalink
 
 return renderPage(
 html,
-articleActions(permalink),
+"",
 buildMeta({
 title:page.seoTitle || page.title || permalink,
 language:page.language,
@@ -1679,10 +1679,6 @@ updated:page.updated
 {logoUI: articleMapLink(permalink)}
 );
 
-}
-
-function articleActions(permalink) {
-  return `<a class="contribution-action" data-contribution-edit href="/edit/${encodeURIComponent(permalink)}">Edit this article</a>`;
 }
 
 function articleMapLink(permalink) {

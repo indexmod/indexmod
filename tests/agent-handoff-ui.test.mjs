@@ -31,12 +31,46 @@ function portalBrowser(hash, defaultBrief) {
   return { elements, heading, records, location, navigator, windowListeners, copied:() => clipboard };
 }
 
-test("article links offer a fixed, same-origin gateway handoff and service description", () => {
+function articleBrowser({ deny = false } = {}) {
   const view = renderArticle({title:"Sample",slug:"афиша-2026",html:"<p>Text</p>"});
-  assert.ok(view.includes("/document-your-work#article=" + encodeURIComponent("афиша-2026")));
-  assert.match(view, /rel="service-desc" href="\/.well-known\/indexmod-agent.json"/);
-  assert.doesNotMatch(renderArticle({slug:"../admin"}), /class="contribution-note agent-handoff"/);
-  assert.doesNotMatch(renderArticle({slug:"free-subdomain"}), /class="contribution-note agent-handoff"/);
+  const task = { value: view.match(/<textarea[^>]*>([\s\S]+?)<\/textarea>/)[1], focus() {}, select() { this.selected = true; } };
+  const button = { addEventListener(name, fn) { this[name] = fn; } };
+  const status = { textContent: "" };
+  const fallback = { hidden: true };
+  const records = [];
+  let clipboard;
+  runInNewContext(view.match(/<script>([\s\S]+?)<\/script>/)[1],{
+    document: { getElementById: id => ({ "article-task": task, "article-task-copy": button, "article-task-status": status, "article-task-fallback": fallback })[id] },
+    window: { IndexmodAgentGateway: { record: stage => records.push(stage) } },
+    navigator: { clipboard: { async writeText(value) { if (deny) throw Error("not available"); clipboard = value; } } }
+  });
+  return { view, task, button, status, fallback, records, copied: () => clipboard };
+}
+
+test("article shows one manual edit and copies one scoped task directly", async () => {
+  const b = articleBrowser();
+  assert.equal((b.view.match(/data-contribution-edit/g) || []).length, 1);
+  assert.match(b.view, /<\/h1>[\s\S]+?Edit it yourself[\s\S]+?Copy a task for your assistant/);
+  assert.doesNotMatch(b.view, />Agent API</);
+  assert.doesNotMatch(renderArticle({slug:"../admin"}), /class="article-actions/);
+  assert.doesNotMatch(renderArticle({slug:"free-subdomain"}), /class="article-actions/);
+  assert.equal(b.copied(), undefined);
+  await b.button.click();
+  assert.ok(b.copied().includes("https://indexmod.press/" + encodeURIComponent("афиша-2026")));
+  assert.match(b.copied(), /Do not publish or submit anything without my approval/);
+  assert.match(b.status.textContent, /Paste it into your assistant’s chat to see a suggested edit/);
+  assert.deepEqual(b.records, ["delegation_copied"]);
+});
+
+test("article clipboard denial reveals a selectable task without claiming copy", async () => {
+  const b = articleBrowser({deny:true});
+  await b.button.click();
+  assert.equal(b.fallback.hidden, false);
+  assert.equal(b.fallback.open, true);
+  assert.equal(b.task.selected, true);
+  assert.equal(b.copied(), undefined);
+  assert.match(b.status.textContent, /^Copy the task below/);
+  assert.deepEqual(b.records, []);
 });
 
 test("article handoff passes one approved edit only; notes stay local and copy is explicit", async () => {
