@@ -262,6 +262,37 @@ function analyticsConsentScript() {
     loadScript("https://www.googletagmanager.com/gtag/js?id=G-RERFC3F88M");
   }
 
+  function observeTraffic() {
+    if (typeof fetch !== "function" || typeof window.setTimeout !== "function") return;
+    let sent = false;
+    const allowed = ["owner", "human", "ai_agent", "crawler", "unknown"];
+    const timer = window.setTimeout(() => record(false), 8000);
+    const interaction = event => {
+      if (event.isTrusted && document.visibilityState === "visible" && !navigator.webdriver &&
+          !["Shift", "Control", "Alt", "Meta"].includes(event.key)) record(true);
+    };
+    function record(active) {
+      if (sent) return;
+      sent = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", interaction, true);
+      document.removeEventListener("keydown", interaction, true);
+      window.removeEventListener("pagehide", leaving);
+      fetch("/_traffic_observe", {
+        method:"POST", credentials:"same-origin", cache:"no-store", keepalive:true,
+        headers:{"X-Indexmod-Interaction":active ? "1" : "0"}
+      }).then(response => response.ok ? response.json() : null).then(result => {
+        if (allowed.includes(result?.group)) {
+          window.gtag("event", "indexmod_traffic_observed", { indexmod_traffic_group:result.group });
+        }
+      }).catch(() => {});
+    }
+    function leaving() { record(false); }
+    document.addEventListener("pointerdown", interaction, true);
+    document.addEventListener("keydown", interaction, true);
+    window.addEventListener("pagehide", leaving);
+  }
+
   function startAnalytics(){
     if(analyticsStarted) return;
     analyticsStarted = true;
@@ -269,6 +300,7 @@ function analyticsConsentScript() {
     startGoogleAnalytics();
     const path = editRoute ? window.location.pathname.slice("/edit".length) : window.location.pathname;
     trackContribution("opened", path);
+    observeTraffic();
   }
 
   if(storedConsent() === "accepted"){
@@ -419,6 +451,7 @@ function statusScript() {
   const originalFetch = window.fetch;
   if(originalFetch){
     window.fetch = async function(input, init){
+      if (input === "/_traffic_observe") return originalFetch.apply(this, arguments);
       const task = start(labelForUrl(input));
       try {
         const response = await originalFetch.apply(this, arguments);

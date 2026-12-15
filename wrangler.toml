@@ -16,3 +16,12 @@ bucket_name = "indexmod"
 
 [assets]
 directory = "./campaign-public"
+
+
+[[durable_objects.bindings]]
+name = "TRAFFIC_COUNTS"
+class_name = "TrafficCounts"
+
+[[migrations]]
+tag = "traffic-v1"
+new_sqlite_classes = ["TrafficCounts"]

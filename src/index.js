@@ -39,6 +39,9 @@ import { serveImage } from "./image-response.js";
 import articleTemplate from "./templates/article.js";
 import documentYourWorkTemplate from "./templates/document-your-work.js";
 import adminPanelTemplate from "./templates/admin-panel.js";
+import adminTrafficTemplate from "./templates/admin-traffic.js";
+import { browserTraffic, isTrafficOwner, markTrafficOwner, queueEdgeTraffic, readTraffic } from "./traffic.js";
+export { TrafficCounts } from "./traffic.js";
 import adminPromptTemplate from "./templates/admin-prompt.js";
 import editorTemplate from "./templates/editor.js";
 import { promptForAdmin, promptForEditor, stripPromptComment } from "./prompt.js";
@@ -48,7 +51,7 @@ import { promptForAdmin, promptForEditor, stripPromptComment } from "./prompt.js
 const worker = {
 
 
-async fetch(req, env) {
+async fetch(req, env, ctx) {
 
 
 const url =
@@ -93,6 +96,23 @@ return denied;
 
 
 }
+
+
+if (path === "/admin/traffic") {
+  if (!["GET", "HEAD"].includes(req.method)) {
+    return new Response(null, { status:405, headers:{ Allow:"GET, HEAD", "Cache-Control":"no-store" } });
+  }
+  const [report, marked] = await Promise.all([readTraffic(env), isTrafficOwner(req, env.ADMIN_PASSWORD)]);
+  return renderPage(
+    adminTrafficTemplate(report, marked),
+    '<a href="/admin/panel">Articles</a>',
+    buildMeta({ title:"Traffic segmentation", robots:"noindex,nofollow", url:"https://indexmod.press/admin/traffic" }),
+    { admin:true }
+  );
+}
+
+if (path === "/admin/traffic/device") return markTrafficOwner(req, env, url);
+if (path === "/_traffic_observe") return browserTraffic(req, env, ctx, url);
 
 
 // ======================
@@ -410,7 +430,7 @@ if (path === "/admin/panel") {
   const view = catalogue && adminView(catalogue, url.searchParams.get("q") || "");
   return renderPage(
     adminPanelTemplate(view),
-    '<a href="/admin/prompt">Prompt</a><a href="/new">New article</a>',
+    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Traffic</a><a href="/new">New article</a>',
     buildMeta({ title: "Admin panel", robots: "noindex,nofollow", url: "https://indexmod.press/admin/panel" }),
     { status: catalogue ? 200 : 503, admin: true }
   );
@@ -1481,11 +1501,12 @@ return new Response("Internal server error", {
 };
 
 export default {
-  async fetch(req, env) {
-    const response = await worker.fetch(req, env);
+  async fetch(req, env, ctx) {
+    const response = await worker.fetch(req, env, ctx);
     const url = new URL(req.url);
     const target = redirectTarget(url, url.pathname === "/document-your-work/" ? "/document-your-work" : url.pathname);
     if (target && response.status !== 301) return Response.redirect(target, 301);
+    queueEdgeTraffic(req, env, ctx, response, url);
     // Includes editor errors and missing editor pages, not just rendered forms.
     if (url.pathname !== "/_media" && /^\/(?:edit(?:\/|$)|new(?:\/|$)|_)/.test(url.pathname)) {
       const headers = new Headers(response.headers);
