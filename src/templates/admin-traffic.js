@@ -1,11 +1,11 @@
 import { TRAFFIC_GROUPS } from "../traffic.js";
 
 const labels = {
-  owner:"Owner",
-  human:"Likely human",
-  ai_agent:"AI assistant",
-  crawler:"Crawler / other bot",
-  unknown:"Unknown"
+  owner:"Мои заходы",
+  human:"Вероятно, люди",
+  ai_agent:"ИИ-ассистенты",
+  crawler:"Поисковые и другие роботы",
+  unknown:"Не определено"
 };
 
 function number(value) {
@@ -22,15 +22,15 @@ function table(title, description, byGroup, allDays, edge = false) {
     (edge && groups[0] === "human" ? "—" : totals(byGroup, groups, n)) + "</td>").join("") + "</tr>";
   const columns = keys.filter(k => !edge || k !== "human");
   const dates = allDays.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
-  const history = dates.map((d,i) => "<tr><th scope=\"row\">" + d + "</th>" +
+  const history = dates.map((d,i) => "<tr><th scope=\"row\">" + d.split("-").reverse().join(".") + "</th>" +
     "<td>" + columns.reduce((n,k) => n + number(byGroup?.[k]?.[i]), 0) + "</td>" +
     columns.map(k => "<td>" + number(byGroup?.[k]?.[i]) + "</td>").join("") +
     "</tr>").join("");
   return `<section class="traffic-report">
 <h2>${title}</h2><p>${description}</p>
-<div class="traffic-scroll"><table aria-label="${title} totals"><thead><tr><th scope="col">Traffic group</th><th scope="col">1 day</th><th scope="col">7 days</th><th scope="col">30 days</th></tr></thead>
-<tbody>${fn("Total", columns)}${keys.map(k => fn(labels[k],[k])).join("")}</tbody></table></div>
-<details><summary>Daily breakdown (UTC)</summary><div class="traffic-scroll"><table aria-label="${title} daily breakdown"><thead><tr><th scope="col">Date</th><th scope="col">Total</th>${columns.map(k=>"<th scope=\"col\">"+labels[k]+"</th>").join("")}</tr></thead><tbody>${history}</tbody></table></div></details>
+<div class="traffic-scroll"><table aria-label="${title}: итоги"><thead><tr><th scope="col">Группа</th><th scope="col">Сегодня</th><th scope="col">7 дней</th><th scope="col">30 дней</th></tr></thead>
+<tbody>${fn("Всего", columns)}${keys.map(k => fn(labels[k],[k])).join("")}</tbody></table></div>
+<details><summary>Показать по дням (UTC)</summary><div class="traffic-scroll"><table aria-label="${title}: по дням"><thead><tr><th scope="col">Дата</th><th scope="col">Всего</th>${columns.map(k=>"<th scope=\"col\">"+labels[k]+"</th>").join("")}</tr></thead><tbody>${history}</tbody></table></div></details>
 </section>`;
 }
 
@@ -41,15 +41,17 @@ export default function adminTrafficTemplate(report, marked) {
 .traffic-report th:first-child{text-align:left}.traffic-scroll{overflow:auto}
 .traffic-report details{margin-top:1rem}.traffic-report summary{cursor:pointer}
 </style>
-<h1>Traffic segmentation</h1>
-<p>Today (partial), last 7 and last 30 UTC calendar days. Collection starts at rollout; earlier data was not backfilled.</p>
+<h1>Статистика посещений</h1>
+<p>Сегодня, последние 7 и 30 дней по UTC. Сегодняшний день ещё не закончился. Эти счётчики работают с момента запуска; более ранних данных в них нет.</p>
 <form action="/admin/traffic/device?enabled=${marked ? 0 : 1}" method="post">
-<p>This browser: <strong>${marked ? "marked as owner" : "not marked"}</strong>.
-<button type="submit">${marked ? "Unmark this browser" : "Mark this browser as owner"}</button></p>
+<h2>Этот браузер</h2>
+<p><strong>${marked ? "Уже отмечен как ваш. Ничего нажимать не нужно." : "Не отмечен как ваш."}</strong></p>
+<p>${marked ? "Заходы отсюда попадают в строку «Мои заходы». Снимайте отметку, только если больше не хотите относить их к своим." : "Если это ваш браузер, отметьте его, чтобы заходы отсюда попадали в строку «Мои заходы»."}</p>
+<p><button type="submit">${marked ? "Снять отметку" : "Отметить как мой браузер"}</button></p>
 </form>
-<p>The owner mark stays in this browser for up to one year, independent of IP or VPN. It cannot grant access to the admin panel.</p>
-${report ? table("Cloudflare: HTML requests", "Successful public HTML GET requests served by the site Worker, including verified bots with available metadata. Not all zone traffic: excludes assets, redirects, failures, and requests that never reached this Worker. No browser interaction is available here, so unclassified requests remain unknown.", report.sections?.edge, report.days ?? [], true)
-+ table("Cloudflare: consented browser observations", "An overlapping sample, not additional traffic. One observation per instrumented page with analytics consent and script execution. A browser interaction is evidence of likely human activity, not identity verification. Short visits, blocked scripts and bots that do not execute JavaScript may be absent.", report.sections?.browser, report.days ?? [])
-: '<p>Traffic counters are currently unavailable. Existing Google Analytics reports are unaffected.</p>'}
-<p>Neither table represents unique users. Do not add these totals together. GA4 separately receives the browser event <code>indexmod_traffic_observed</code> and may exclude known bots.</p>`;
+<p>Отметка действует до года только в этом браузере, даже если меняется IP или включён VPN. На другом устройстве её нужно поставить отдельно. Отметка не даёт доступа к админке.</p>
+${report ? table("Запросы страниц (Cloudflare)", "Сколько раз сервер успешно отдал публичную страницу. Сюда входят распознанные роботы и ИИ-ассистенты, но не картинки, перенаправления и ошибки. По одному запросу нельзя понять, человек это или нет: без других признаков запрос остаётся в строке «Не определено».", report.sections?.edge, report.days ?? [], true)
++ table("Просмотры с согласием на аналитику", "Это часть тех же посещений: считаются страницы, на которых браузер разрешил и запустил аналитику. Нажатие или клавиша помогают отнести просмотр к строке «Вероятно, люди», но не доказывают, что это человек. Быстрые уходы и заблокированные скрипты могут не попасть в отчёт.", report.sections?.browser, report.days ?? [])
+: '<p>Счётчики временно недоступны. Это не влияет на существующие отчёты Google Analytics.</p>'}
+<p>Таблицы пересекаются: не складывайте их итоги. Обе считают запросы или просмотры, а не уникальных посетителей. Google Analytics считает пользователей отдельно и автоматически исключает известных ему роботов.</p>`;
 }

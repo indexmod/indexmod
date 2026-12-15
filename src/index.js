@@ -105,8 +105,8 @@ if (path === "/admin/traffic") {
   const [report, marked] = await Promise.all([readTraffic(env), isTrafficOwner(req, env.ADMIN_PASSWORD)]);
   return renderPage(
     adminTrafficTemplate(report, marked),
-    '<a href="/admin/panel">Articles</a>',
-    buildMeta({ title:"Traffic segmentation", robots:"noindex,nofollow", url:"https://indexmod.press/admin/traffic" }),
+    '<a href="/admin/panel">К списку статей</a>',
+    buildMeta({ title:"Статистика посещений", description:"Закрытый отчёт о посещениях Indexmod", language:"ru", robots:"noindex,nofollow", url:"https://indexmod.press/admin/traffic" }),
     { admin:true }
   );
 }
@@ -430,7 +430,7 @@ if (path === "/admin/panel") {
   const view = catalogue && adminView(catalogue, url.searchParams.get("q") || "");
   return renderPage(
     adminPanelTemplate(view),
-    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Traffic</a><a href="/new">New article</a>',
+    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Статистика</a><a href="/new">New article</a>',
     buildMeta({ title: "Admin panel", robots: "noindex,nofollow", url: "https://indexmod.press/admin/panel" }),
     { status: catalogue ? 200 : 503, admin: true }
   );

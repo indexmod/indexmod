@@ -76,12 +76,15 @@ test("actual Worker routes: report is private, enable/clear endpoint authenticat
   assert.equal(report.status,200);
   assert.equal(report.headers.get("Cache-Control"),"no-store");
   const html = await report.text();
-  assert.match(html,/marked as owner/);
-  assert.match(html,/Cloudflare: HTML requests/);
-  assert.match(html,/Cloudflare: consented browser observations/);
-  assert.match(html,/1 day.*7 days.*30 days/);
-  assert.match(html,/not|Neither table represents unique users/);
-  assert.match(html,/<th scope="row">AI assistant<\/th><td>2<\/td><td>2<\/td><td>2<\/td>/);
+  assert.match(html,/<html lang="ru">/);
+  assert.match(html,/Уже отмечен как ваш\. Ничего нажимать не нужно\./);
+  assert.match(html,/Снять отметку/);
+  assert.doesNotMatch(html,/Отметить как мой браузер/);
+  assert.match(html,/Запросы страниц \(Cloudflare\)/);
+  assert.match(html,/Просмотры с согласием на аналитику/);
+  assert.match(html,/Сегодня.*7 дней.*30 дней/);
+  assert.match(html,/не уникальных посетителей/);
+  assert.match(html,/<th scope="row">ИИ-ассистенты<\/th><td>2<\/td><td>2<\/td><td>2<\/td>/);
   assert.doesNotMatch(html,/googletagmanager|__Host-indexmod-owner/);
   assert.deepEqual(operations,[["/report","GET"]]);
 
@@ -90,6 +93,11 @@ test("actual Worker routes: report is private, enable/clear endpoint authenticat
   }),env,ctx);
   assert.equal(cleared.status,303);
   assert.match(cleared.headers.get("Set-Cookie"),/Max-Age=0/);
+  const unmarked = await worker.fetch(request("/admin/traffic",{headers:{Authorization:auth}}),env,ctx);
+  const unmarkedHtml = await unmarked.text();
+  assert.match(unmarkedHtml,/Не отмечен как ваш\./);
+  assert.match(unmarkedHtml,/Отметить как мой браузер/);
+  assert.doesNotMatch(unmarkedHtml,/Снять отметку/);
 });
 
 test("HTML instrumentation leaves response/analytics behavior unchanged and ignores spoofed bots", async () => {
