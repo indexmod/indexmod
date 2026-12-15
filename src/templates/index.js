@@ -77,8 +77,10 @@ ${letters.map(letter => `<a href="#letter-${encodeURIComponent(letter)}">${escap
 function renderContributionTopics(pages) {
   const ordinary = pages.filter(p => p.slug !== "legal" && p.slug !== "free-subdomain");
   const createdTime = p => /^\d{4}-\d{2}-\d{2}$/.test(p.created || "") ? Date.parse(p.created) : NaN;
-  const recent = ordinary.filter(p => p.readiness === "ready" && Number.isFinite(createdTime(p)))
+  const recent = ordinary.filter(p => p.readiness === "ready" && p.adminActivity !== "edited" && Number.isFinite(createdTime(p)))
     .sort((a,b) => createdTime(b) - createdTime(a) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0,3);
+  const recentEdits = ordinary.filter(p => p.readiness === "ready" && p.adminActivity === "edited")
+    .sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0) || a.slug.localeCompare(b.slug)).slice(0,3);
   const attention = attentionEntries(ordinary);
   const article = p => `<a href="/${encodeURIComponent(p.slug)}">${escapeHtml(p.title || p.slug)}</a>`;
   const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-action" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
@@ -88,6 +90,7 @@ function renderContributionTopics(pages) {
     <section class="col" aria-labelledby="latest-created">
       <h2 class="contribution-note" id="latest-created">Recently added</h2>
       ${recent.length ? recent.map(article).join("\n      ") : '<p class="contribution-note">Find an article in the index below.</p>'}
+      ${recentEdits.length ? '<h2 class="contribution-note" id="latest-edited">Recently edited</h2>\n      ' + recentEdits.map(article).join("\n      ") : ''}
     </section>
     <section class="col" aria-labelledby="on-the-map">
       <h2 class="contribution-note" id="on-the-map">On the Map</h2>

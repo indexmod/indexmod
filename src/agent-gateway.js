@@ -155,7 +155,7 @@ async function readTool(name,args,env,hooks) {
     const entries = attentionEntries(pages,n).slice(0,n).map(p=>({
       ...agentEntry(p),
       id:"attention:"+p.slug,
-      task:p.slug === "hezi-ma" ? "Find primary sources and write the opening facts." : "Verify the article, fill important gaps and add reliable source citations.",
+      task:"Identify the topic from reliable public sources and replace the starter text with a sourced opening.",
       revisionRequiredForEdit:true
     }));
     return json({tasks:entries});

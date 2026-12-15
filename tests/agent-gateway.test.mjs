@@ -18,7 +18,7 @@ async function publicFixture(){
   env.ADMIN_PASSWORD="mock-only-secret";
   await env.PAGES.put(catalogue,JSON.stringify([
     entry("gateway-article",{title:"Gateway active article"}),
-    entry("gateway-research",{readiness:"research-stub",updatedAt:10}),
+    entry("gateway-research",{readiness:"starter-template",updatedAt:10}),
     entry("gateway-private",{robots:"noindex",readiness:"research-stub",updatedAt:20}),
     entry("gateway-draft",{draft:true,readiness:"research-stub"})
   ]));
@@ -41,7 +41,24 @@ test("actual Worker: open discovery, bounded public search and shared task selec
   assert.deepEqual(matches.articles.map(p=>p.slug),["gateway-article","gateway-research"]);
   const feed=await (await call(prefix+"/tasks",{},env)).json();
   assert.deepEqual(feed.tasks.map(p=>p.slug),["gateway-research"]);
-  assert.deepEqual(attentionEntries([entry("gateway-research",{readiness:"research-stub"}),entry("gateway-private",{robots:"noindex",readiness:"research-stub"})]).map(p=>p.slug),["gateway-research"]);
+  assert.deepEqual(attentionEntries([entry("gateway-research",{readiness:"starter-template"}),entry("gateway-private",{robots:"noindex",readiness:"starter-template"})]).map(p=>p.slug),["gateway-research"]);
+});
+
+test("attention rotates a stable daily set of three public starters and replaces published ones", () => {
+  const ordinary=Array.from({length:12},(_,i)=>entry("topic-"+i,{readiness:"starter-template"}));
+  const others=[entry("ready-topic"),entry("research-draft",{readiness:"research-stub"}),
+    entry("private-template",{readiness:"starter-template",robots:"noindex"}),
+    entry("draft-template",{readiness:"starter-template",draft:true})];
+  const pages=ordinary.concat(others);
+  const select=(value,day)=>attentionEntries(value,3,day).map(p=>p.slug);
+  const now=select(pages,"2026-12-15");
+  assert.equal(now.length,3);
+  assert.ok(now.every(slug=>ordinary.some(p=>p.slug===slug)));
+  assert.deepEqual(select([...pages].reverse(),"2026-12-15"),now);
+  assert.notDeepEqual(select(pages,"2026-12-16"),now);
+  const published=select(pages.map(p=>p.slug===now[0]?{...p,readiness:"ready"}:p),"2026-12-15");
+  assert.equal(published.length,3);
+  assert.ok(!published.includes(now[0])&&now.slice(1).every(slug=>published.includes(slug)));
 });
 
 test("actual Worker: revision is over original Markdown, hidden comments and private pages are not exposed",async()=>{
@@ -180,6 +197,11 @@ test("production endpoints publish authorized submissions, preserve history, and
     assert.equal(stubReceipt.published,true);
     assert.equal(stubReceipt.proposal.url,origin+"/hezi-ma");
     assert.match(await (await call("/hezi-ma",{},env)).text(),/An original paragraph/);
+    const remainingTasks=await (await call(prefix+"/tasks",{},env)).json();
+    assert.ok(!remainingTasks.tasks.some(p=>p.slug==="hezi-ma"));
+    const homepage=await (await call("/",{},env)).text();
+    const recentlyEdited=homepage.slice(homepage.indexOf('id="latest-edited"'),homepage.indexOf('id="on-the-map"'));
+    assert.match(recentlyEdited,/href="\/hezi-ma"/);
     const old=create("legacy-queued");
     const queued=(await (await enqueueAgentProposal(env,old)).json()).proposal;
     const dupOld=await submit({...old,publish:true});

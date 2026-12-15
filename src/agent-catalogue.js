@@ -9,15 +9,24 @@ export function isAgentPublicEntry(page) {
   return isAgentArticleSlug(page?.slug) && isPublicPage(page);
 }
 
-// One selector backs both the homepage and the machine-readable attention feed.
-export function attentionEntries(pages, limit = 3) {
-  const ordinary = pages.filter(isAgentPublicEntry);
-  const attention = ordinary.filter(p => p.readiness === "research-stub")
-    .sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0) || a.slug.localeCompare(b.slug))
-    .slice(0, limit);
-  const pinned = ordinary.find(p => p.slug === "hezi-ma" && p.readiness === "starter-template");
-  if (pinned) attention.unshift(pinned);
-  return attention;
+// A daily order shared by the homepage and the agent feed. No extra storage reads.
+function attentionRank(day, slug) {
+  let hash = 2166136261;
+  for (const char of day + "|" + slug) {
+    hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
+  }
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x7feb352d);
+  hash ^= hash >>> 15;
+  hash = Math.imul(hash, 0x846ca68b);
+  return (hash ^ (hash >>> 16)) >>> 0;
+}
+
+export function attentionEntries(pages, limit = 3, day = new Date().toISOString().slice(0,10)) {
+  return pages.filter(p => p.readiness === "starter-template" && isAgentPublicEntry(p))
+    .map(page => ({page, rank:attentionRank(day,page.slug)}))
+    .sort((a,b) => a.rank-b.rank || a.page.slug.localeCompare(b.page.slug))
+    .slice(0,limit).map(({page})=>page);
 }
 
 export async function agentCatalogue(env) {
