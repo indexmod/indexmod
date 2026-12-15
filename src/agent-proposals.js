@@ -193,9 +193,6 @@ export async function enqueueAgentProposal(env, input, { validate, autoPublish }
       input = proposal;
     }
     const validated = validateAgentProposal(input);
-    if (autoPublish && validated.slug === "hezi-ma") {
-      fail(409,"editorially_pinned","This pinned article is excluded from automatic publication.");
-    }
     if (typeof validate === "function") {
       const result = await validate(validated);
       if (result === false || result?.ok === false) fail(400,"canonical_content_invalid","The article did not pass publication validation.");

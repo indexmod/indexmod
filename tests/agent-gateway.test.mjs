@@ -147,10 +147,6 @@ test("production endpoints publish authorized submissions, preserve history, and
   const create=(slug)=>({operation:"create",slug,markdown:article(slug),summary:"Create source-based article"});
   const name="gateway-new-topic";
   try {
-    const pinned=await submit({...create("hezi-ma"),publish:true});
-    assert.equal(pinned.status,409);
-    assert.equal((await pinned.json()).error,"editorially_pinned");
-    assert.equal(files.has("hezi-ma.md"),false);
     const unsourced=await submit({...create("unsourced"),markdown:md("unsourced","An uncited opening paragraph."),publish:true});
     assert.equal(unsourced.status,409);
     assert.equal((await unsourced.json()).error,"source_required");
@@ -168,12 +164,22 @@ test("production endpoints publish authorized submissions, preserve history, and
     assert.equal(retitle.status,409);
     assert.equal((await retitle.json()).error,"protected_metadata");
     assert.equal(files.get("gateway-article.md"),long);
-    const initialStub=md("stub-example","This is a starter template for the Indexmod article **Stub example**.");
-    await put("stub-example.md",initialStub);
-    const stubEdit=await submit({operation:"edit",slug:"stub-example",baseRevision:await articleRevision(initialStub),
-      markdown:article("stub-example"),summary:"Establish opening facts",publish:true});
+    // A homepage-pinned starter invites editing; it must not block sourced publication.
+    const initialStub=md("hezi-ma","This is a starter template for the Indexmod article **Hezi Ma**.");
+    const entries=JSON.parse(files.get(catalogue));
+    await put(catalogue,JSON.stringify([...entries,entry("hezi-ma",{readiness:"starter-template"})]));
+    await put("hezi-ma.md",initialStub);
+    const taskFeed=await (await call(prefix+"/tasks",{},env)).json();
+    assert.ok(taskFeed.tasks.some(page=>page.slug==="hezi-ma"));
+    const start=await (await call(prefix+"/articles/hezi-ma",{},env)).json();
+    assert.equal(start.revision,await articleRevision(initialStub));
+    const stubEdit=await submit({operation:"edit",slug:"hezi-ma",baseRevision:start.revision,
+      markdown:article("hezi-ma"),summary:"Establish opening facts",publish:true});
     assert.equal(stubEdit.status,200,await stubEdit.clone().text());
-    assert.match(files.get("stub-example.md"),/An original paragraph/);
+    const stubReceipt=await stubEdit.json();
+    assert.equal(stubReceipt.published,true);
+    assert.equal(stubReceipt.proposal.url,origin+"/hezi-ma");
+    assert.match(await (await call("/hezi-ma",{},env)).text(),/An original paragraph/);
     const old=create("legacy-queued");
     const queued=(await (await enqueueAgentProposal(env,old)).json()).proposal;
     const dupOld=await submit({...old,publish:true});
