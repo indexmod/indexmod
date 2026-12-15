@@ -25,3 +25,11 @@ class_name = "TrafficCounts"
 [[migrations]]
 tag = "traffic-v1"
 new_sqlite_classes = ["TrafficCounts"]
+
+[[durable_objects.bindings]]
+name = "AGENT_PROPOSALS"
+class_name = "AgentProposals"
+
+[[migrations]]
+tag = "agent-proposals-v1"
+new_sqlite_classes = ["AgentProposals"]

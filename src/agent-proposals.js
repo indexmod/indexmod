@@ -1,0 +1,424 @@
+import { marked } from "marked";
+import { normalizeSlug } from "./slug.js";
+import { isReservedAdminSlug } from "./admin-catalogue.js";
+import { legacyArticleAliases } from "./related-links.js";
+import { ORIGIN, isPlaceholder } from "./url-policy.js";
+
+const DAY = 86400000;
+export const PROPOSAL_LIMITS = Object.freeze({ jsonBytes:65536, markdownBytes:49152, perDay:40, pending:100, perSlug:3, pendingDays:3, resolvedDays:14 });
+const revisionPattern = /^sha256:[0-9a-f]{64}$/;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const headers = { "Cache-Control":"no-store", "X-Robots-Tag":"noindex", "X-Content-Type-Options":"nosniff" };
+const encoder = new TextEncoder();
+const format = body => typeof body === "string" ? body.replace(/\r\n?/g, "\n").trim() : body;
+const reviewHeading = /^##[ \t]+Updates Review[ \t]*$/gim;
+const statuses = new Set(["approved","conflict","needs_check","sync_needed"]);
+const plain = /^[^\u0000-\u001f\u007f<>]+$/u;
+
+export class AgentProposalError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+function fail(status, code, message) {
+  throw new AgentProposalError(status, code, message);
+}
+function response(data, status = 200, extra = {}) {
+  return Response.json(data, {status, headers:{...headers,...extra}});
+}
+function errorResponse(error) {
+  if (error instanceof AgentProposalError) return response({error:error.code,message:error.message},error.status,
+    error.status === 429 ? {"Retry-After":"3600"} : {});
+  return response({error:"queue_unavailable",message:"The proposal queue could not complete this request."},503);
+}
+
+function canonicalSlug(slug) {
+  return typeof slug === "string" && slug.length > 0 && slug.length <= 120 && normalizeSlug(slug) === slug &&
+    !isReservedAdminSlug(slug) && !legacyArticleAliases.has(slug) && !["assets","styles","robots","sitemap","favicon","logo","llms","agent-gateway"].includes(slug);
+}
+function eta(att) {
+  if (att == null) return null;
+  if (!att || typeof att !== "object" || Array.isArray(att) || Object.keys(att).some(k => !["assistant","onBehalfOf"].includes(k))) {
+    fail(400,"invalid_attribution","Attribution must be an object with optional assistant and onBehalfOf display labels.");
+  }
+  const normalized = {};
+  for (const k of ["assistant","onBehalfOf"]) {
+    if (att[k] == null) continue;
+    if (typeof att[k] !== "string" || att[k].length > 100 || !plain.test(att[k].trim())) {
+      fail(400,"invalid_attribution","Use short plain-text display labels, not contact details.");
+    }
+    const label = att[k].trim();
+    if (label.includes("@") || /:\/\//.test(label)) fail(400,"invalid_attribution","Use display labels, not contact details or URLs.");
+    normalized[k] = label;
+  }
+  return Object.keys(normalized).length ? normalized : null;
+}
+
+function splitFrontmatter(markdown) {
+  const match = markdown.match(/^---\s*\n([\s\S]*?)\n---[ \t]*\n([\s\S]+)$/);
+  if (!match) fail(400,"invalid_frontmatter","Supply the complete Markdown article with frontmatter and a non-empty body.");
+  const meta = new Map();
+  for (const line of match[1].split("\n")) {
+    if (!line.trim()) continue;
+    const field = line.match(/^([a-z][a-z0-9_-]*):[ \t]*(.*)$/i);
+    if (!field || meta.has(field[1])) fail(400,"invalid_frontmatter","Use one line per unique frontmatter field.");
+    const [,k,value] = field;
+    if (/[\u0000-\u001f\u007f<>]/.test(value)) fail(400,"invalid_frontmatter","Markup is not allowed in frontmatter.");
+    meta.set(k,value.trim().replace(/^(["'])([\s\S]*)\1$/, "$2"));
+  }
+  return {meta, lines:match[1].split("\n"), body:match[2]};
+}
+
+function safeDestination(url) {
+  if (!url || /[\u0000-\u0020\u007f\\]/.test(url)) return false;
+  if (url.startsWith("#")) return /^#[a-z0-9_-]+$/i.test(url);
+  if (url.startsWith("/")) return !url.startsWith("//");
+  if (!/^https?:\/\//i.test(url)) return false;
+  try {
+    const target = new URL(url);
+    return !target.username && !target.password;
+  } catch { return false; }
+}
+
+function inspectMarkdown(body) {
+  // Marked (the site's own parser) does not sanitize raw HTML. Only harmless citation anchors are admitted here.
+  const markdown = body.replace(/<a id="[a-z][a-z0-9_.:-]{0,80}"><\/a>/gi, "");
+  marked.walkTokens(marked.lexer(markdown), node => {
+    if (node.type === "html") {
+      fail(400,"unsafe_markdown","Raw HTML is not allowed, apart from simple named citation anchors.");
+    }
+    if (["link","image","def"].includes(node.type) && !safeDestination(node.href)) {
+      fail(400,"unsafe_markdown","Links and images must use HTTP(S) or a safe site-relative destination.");
+    }
+  });
+}
+
+export function validateAgentProposal(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(k => !["operation","slug","baseRevision","markdown","summary","attribution"].includes(k))) {
+    fail(400,"invalid_proposal","Send one article proposal with operation, slug, markdown, summary and optional attribution.");
+  }
+  const { operation, slug, baseRevision, markdown, summary, attribution } = input;
+  if (!["edit","create"].includes(operation) || !canonicalSlug(slug)) {
+    fail(400,"invalid_proposal","Use create or edit and an unreserved, canonical article slug.");
+  }
+  if (operation === "edit" ? typeof baseRevision !== "string" || !revisionPattern.test(baseRevision) : baseRevision != null) {
+    fail(400,"invalid_revision","Edits require a baseRevision from the current article. New articles must not specify a revision.");
+  }
+  if (typeof markdown !== "string" || encoder.encode(markdown).length > PROPOSAL_LIMITS.markdownBytes) {
+    fail(413,"markdown_too_large","Complete Markdown must be at most 48 KiB.");
+  }
+  const md = format(markdown);
+  if (!md || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(md)) fail(400,"invalid_markdown","Supply readable article Markdown.");
+  if (typeof summary !== "string" || summary.length > 400 || !plain.test(summary.trim())) {
+    fail(400,"invalid_summary","Summarize the change in one line of plain text (up to 400 characters).");
+  }
+  const {meta, body} = splitFrontmatter(md);
+  if (meta.get("slug") !== slug || !meta.get("title") || meta.get("title").length > 260 || isPlaceholder(body)) {
+    fail(400,"article_mismatch","The frontmatter must include a title and the exact proposal slug, and the body must not be a placeholder.");
+  }
+  if (meta.get("draft")?.toLowerCase() === "true" || meta.get("editorial_status")?.toLowerCase() === "draft") {
+    fail(400,"draft_not_publishable","Submit a publishable proposal rather than draft frontmatter.");
+  }
+  // Selector values are interpolated as Markdown by the site's existing renderer.
+  const source = meta.get("image");
+  if (source && source !== "true" && (!safeDestination(source) || /[()<>]/.test(source))) {
+    fail(400,"unsafe_markdown","The article cover must use a clean, direct image URL.");
+  }
+  if (meta.get("credit")) inspectMarkdown(meta.get("credit"));
+  inspectMarkdown(body);
+  return { operation, slug, baseRevision:baseRevision ?? null, markdown:md, summary:summary.trim(), attribution:eta(attribution) };
+}
+
+export async function readAgentProposalBody(req) {
+  if (req.headers.get("Content-Type")?.split(";",1)[0].trim().toLowerCase() !== "application/json") {
+    fail(415,"json_required","Send application/json.");
+  }
+  const max = PROPOSAL_LIMITS.jsonBytes;
+  const length = req.headers.get("Content-Length");
+  if (length !== null && Number(length) > max) fail(413,"body_too_large","Proposal JSON must be at most 64 KiB.");
+  if (!req.body) fail(400,"invalid_json","A JSON body is required.");
+  const reader = req.body.getReader(), chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const {value,done} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        try { await reader.cancel(); } catch {}
+        fail(413,"body_too_large","Proposal JSON must be at most 64 KiB.");
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const chunk of chunks) { bytes.set(chunk,at); at += chunk.byteLength; }
+    return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+  } catch (error) {
+    if (error instanceof AgentProposalError) throw error;
+    fail(400,"invalid_json","Send valid UTF-8 JSON.");
+  } finally { reader.releaseLock(); }
+}
+
+export async function articleRevision(rawMarkdown) {
+  if (typeof rawMarkdown !== "string") throw new TypeError("Expected the exact stored article Markdown.");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(rawMarkdown)));
+  return "sha256:" + [...digest].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+
+function stub(env) {
+  const namespace = env.AGENT_PROPOSALS;
+  if (!namespace) fail(503,"queue_unavailable","The proposal queue is not configured.");
+  return namespace.get(namespace.idFromName("indexmod-agent-proposals-v1"));
+}
+function bus(env, path, input) {
+  return stub(env).fetch("https://agent-proposals.internal" + path, input === undefined ? undefined
+    : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
+}
+export async function enqueueAgentProposal(env, input, { validate } = {}) {
+  try {
+    const validated = validateAgentProposal(input);
+    if (typeof validate === "function") {
+      const result = await validate(validated);
+      if (result === false || result?.ok === false) fail(400,"canonical_content_invalid","The article did not pass publication validation.");
+    }
+    const digest = await articleRevision(JSON.stringify([
+      validated.operation,validated.slug,validated.baseRevision,validated.markdown
+    ]));
+    return await bus(env,"/submit",{...validated,digest});
+  } catch (error) { return errorResponse(error); }
+}
+
+export async function submitAgentProposal(req,env,options) {
+  try {
+    if (req.method !== "POST") return response({error:"method_not_allowed"},405,{Allow:"POST"});
+    const origin = req.headers.get("Origin");
+    if (origin && origin !== ORIGIN) return response({error:"origin_not_allowed"},403);
+    return await enqueueAgentProposal(env,await readAgentProposalBody(req),options);
+  } catch (error) { return errorResponse(error); }
+}
+// Only route these admin methods behind the site's existing admin authentication.
+export async function listAgentProposals(env) {
+  try { return await bus(env,"/list"); } catch (error) { return errorResponse(error); }
+}
+export async function getAgentProposal(env,id) {
+  if (!uuidPattern.test(id)) return response({error:"proposal_not_found"},404);
+  try { return await bus(env,"/detail/" + id); } catch (error) { return errorResponse(error); }
+}
+
+function privateArchiveKey(proposalId) {
+  return "_agent-private/revisions/" + proposalId + ".json";
+}
+
+export async function putAgentMarkdown(env, { slug, markdown, etag, operation, proposalId, previousMarkdown }) {
+  // This is a private integration point for the canonical save path, never a public endpoint.
+  if (!canonicalSlug(slug) || !uuidPattern.test(proposalId) || !["create","edit"].includes(operation)) {
+    throw new TypeError("Invalid trusted agent Markdown write.");
+  }
+  const createOnly = () => new Headers({"If-None-Match":"*"});
+  if (operation === "edit") {
+    if (typeof etag !== "string" || !etag || typeof previousMarkdown !== "string") throw new TypeError("Missing current revision.");
+    // Archive before writing the new Markdown. This key is reserved, has no .md suffix and is never routed.
+    const archive = await env.PAGES.put(privateArchiveKey(proposalId), JSON.stringify({
+      slug, proposalId, archivedAt:new Date().toISOString(), etag, markdown:previousMarkdown
+    }), {onlyIf:createOnly(),httpMetadata:{contentType:"application/json",cacheControl:"private, no-store"}});
+    if (archive === null) {
+      const saved = await env.PAGES.get(privateArchiveKey(proposalId));
+      const data = saved && JSON.parse(await saved.text());
+      if (!data || data.slug !== slug || data.etag !== etag || data.markdown !== previousMarkdown) {
+        throw new Error("Cannot verify previous article archive.");
+      }
+    }
+  }
+  const onlyIf = operation === "edit" ? {etagMatches:etag} : createOnly();
+  return (await env.PAGES.put(slug + ".md",markdown,{onlyIf, httpMetadata:{contentType:"text/markdown;charset=UTF-8"}})) !== null;
+}
+
+function history(markdown) {
+  const text = format(markdown || "");
+  const matches = [...text.matchAll(reviewHeading)];
+  if (matches.length > 1) fail(409,"history_changed","Resolve multiple Updates Review headings before proposing an edit.");
+  return matches.length ? text.slice(matches[0].index).trimEnd() : "";
+}
+
+function escapedWords(text) {
+  return text.replace(/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g, c => "\\" + c);
+}
+
+export function preparePublishedAgentMarkdown(proposal, previousMarkdown, { publishAttribution = false, now = Date.now() } = {}) {
+  const candidate = validateAgentProposal(proposal);
+  const oldHistory = history(previousMarkdown);
+  if (history(candidate.markdown) !== oldHistory) fail(409,"history_changed","Preserve the existing Updates Review section unchanged.");
+  const {meta,lines,body} = splitFrontmatter(candidate.markdown);
+  if (previousMarkdown) {
+    const previous = format(previousMarkdown).match(/^---\s*\n([\s\S]*?)\n---[ \t]*\n/);
+    const created = previous?.[1].match(/^created:[ \t]*(.*?)\s*$/m)?.[1]?.replace(/^(["'])([\s\S]*)\1$/,"$2");
+    if (created !== undefined && meta.get("created") !== created) {
+      fail(409,"history_changed","Preserve the article creation date.");
+    }
+    if (format(previousMarkdown) === candidate.markdown) fail(409,"no_change","The proposal does not change the current article.");
+  }
+  const date = new Date(now).toISOString().slice(0,10);
+  const updated = lines.findIndex(line => /^updated:/.test(line));
+  if (updated === -1) lines.push("updated: " + date);
+  else lines[updated] = "updated: " + date;
+  if (candidate.operation === "create" && !meta.has("created")) lines.push("created: " + date);
+  const nums = Array.from(candidate.markdown.matchAll(/(?:citation|update)-(\d{1,8})\b/g),m=>Number(m[1]));
+  const n = Math.max(0,...nums) + 1;
+  const by = publishAttribution && candidate.attribution
+    ? [candidate.attribution.assistant && "Assistant: " + escapedWords(candidate.attribution.assistant),
+        candidate.attribution.onBehalfOf && "On behalf of: " + escapedWords(candidate.attribution.onBehalfOf)].filter(Boolean).join("; ")
+    : "";
+  const summary = escapedWords(candidate.summary);
+  return "---\n" + lines.join("\n") + "\n---\n\n" + body.trim() +
+    (oldHistory ? "" : "\n\n## Updates Review") +
+    "\n\n<a id=\"update-" + n + "\"></a>\n**[" + n + "]** " + date + " — " + summary +
+    (by ? " (" + by + ")." : "") + "\n";
+}
+
+function convertProjection(p) {
+  const {operation,slug,baseRevision,markdown,summary,attribution} = p;
+  return {operation,slug,baseRevision,markdown,summary,attribution};
+}
+async function resolve(env,id,status,url = null,error = null) {
+  return bus(env,"/resolve/" + id,{status,url,error});
+}
+async function resolved(env,id,status,url,error) {
+  try {
+    const outcome = await resolve(env,id,status,url,error);
+    if (!outcome.ok) return response({error:"review_state_uncertain",message:"The review result could not be recorded. Check the article and queue."},202);
+    const data = await outcome.json();
+    return response(data, status === "conflict" ? 409 : ["sync_needed","needs_check"].includes(status) ? 202 : 200);
+  } catch {
+    return response({error:"review_state_uncertain",message:"The review result could not be recorded. Check the article and queue."},202);
+  }
+}
+
+export async function reviewAgentProposal(req,env,{id,action,loadArticle,saveArticle}) {
+  if (req.method !== "POST") return response({error:"method_not_allowed"},405,{Allow:"POST"});
+  const url = new URL(req.url);
+  const fetchSite = req.headers.get("Sec-Fetch-Site");
+  if (url.origin !== ORIGIN || req.headers.get("Origin") !== ORIGIN || (fetchSite && fetchSite !== "same-origin")) {
+    return response({error:"origin_not_allowed"},403);
+  }
+  if (!uuidPattern.test(id)) return response({error:"proposal_not_found"},404);
+  if (!["approve","reject"].includes(action)) return response({error:"invalid_action"},400);
+  if (action === "approve" && (typeof loadArticle !== "function" || typeof saveArticle !== "function")) {
+    return response({error:"canonical_save_unavailable"},503);
+  }
+  try {
+    if (action === "reject") return await bus(env,"/reject/" + id,{});
+    const claim = await bus(env,"/claim/" + id,{});
+    if (!claim.ok) return claim;
+    const {proposal:p} = await claim.json();
+    const snap = await loadArticle(p.slug);
+    if (p.operation === "create" ? snap !== null : (
+      !snap || snap.slug !== p.slug || snap.storageSlug !== p.slug || !snap.etag ||
+      typeof snap.markdown !== "string" || await articleRevision(snap.markdown) !== p.baseRevision
+    )) return await resolved(env,id,"conflict",null,"current_revision_changed");
+    let markdown;
+    try {
+      markdown = preparePublishedAgentMarkdown(convertProjection(p),snap?.markdown,{
+        publishAttribution:url.searchParams.get("publishAttribution") === "1"
+      });
+    } catch (error) {
+      if (error instanceof AgentProposalError) return await resolved(env,id,"conflict",null,error.code);
+      throw error;
+    }
+    // Must fail closed if the stored bytes changed since the snapshot. No automatic retry.
+    const saved = await saveArticle({
+      slug:p.slug, markdown, etag:snap?.etag ?? null, operation:p.operation,
+      proposalId:id, previousMarkdown:snap?.markdown ?? null
+    });
+    if (saved?.invalid === true) return await resolved(env,id,"conflict",null,"canonical_content_invalid");
+    if (saved?.conflict === true) return await resolved(env,id,"conflict",null,"current_revision_changed");
+    if (saved?.ok === true) return await resolved(env,id,saved.syncNeeded ? "sync_needed":"approved",
+      "/" + encodeURIComponent(p.slug),saved.syncNeeded ? "derived_sync_needed" : null);
+    return await resolved(env,id,"needs_check",null,"canonical_save_unconfirmed");
+  } catch (error) {
+    // The precondition makes duplicates impossible, but a failed callback may have already written the Markdown.
+    if (error instanceof AgentProposalError) return errorResponse(error);
+    return await resolved(env,id,"needs_check",null,"canonical_save_unconfirmed");
+  }
+}
+
+function summaryRow(row) {
+  const {id,operation,slug,base_revision,summary,attribution,created_at,expires_at,status,url,error} = row;
+  return {id,operation,slug,baseRevision:base_revision,summary,attribution:attribution ? JSON.parse(attribution):null,
+    createdAt:created_at,expiresAt:expires_at,status,url,error};
+}
+function fullRow(row) {
+  return { ...summaryRow(row), markdown:row.markdown };
+}
+function publicReceipt(row, duplicate = false) {
+  return response({proposal:{id:row.id,status:row.status,expiresAt:row.expires_at},duplicate},202);
+}
+
+export class AgentProposals {
+  constructor(state) {
+    this.sql = state.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS proposals(
+      id TEXT PRIMARY KEY NOT NULL, operation TEXT NOT NULL, slug TEXT NOT NULL, base_revision TEXT,
+      markdown TEXT NOT NULL, summary TEXT NOT NULL, attribution TEXT, digest TEXT NOT NULL,
+      created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, status TEXT NOT NULL, url TEXT, error TEXT
+    ) WITHOUT ROWID`);
+    this.lastPruned = 0;
+  }
+  first(query,...args) { return this.sql.exec(query,...args).toArray()[0]; }
+  count(query,...args) { return this.first(query,...args).count; }
+  async fetch(req) {
+    const path = new URL(req.url).pathname;
+    const now = Date.now();
+    // Bound storage without exposing proposal content or identifiers to external request logs.
+    if (now - this.lastPruned > 60000) {
+      this.sql.exec("DELETE FROM proposals WHERE expires_at <= ?",now);
+      this.lastPruned = now;
+    }
+    if (path === "/list" && req.method === "GET") {
+      const rows = this.sql.exec(`SELECT id,operation,slug,base_revision,summary,attribution,created_at,expires_at,status,url,error
+        FROM proposals WHERE expires_at > ? ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'processing' THEN 1 ELSE 2 END, created_at DESC LIMIT 200`,now).toArray();
+      return response({proposals:rows.map(summaryRow)});
+    }
+    if (path === "/submit" && req.method === "POST") {
+      const {operation,slug,baseRevision,markdown,summary,attribution,digest} = await req.json();
+      const existing = this.first("SELECT id,status,expires_at FROM proposals WHERE slug=? AND digest=? AND expires_at>? LIMIT 1",slug,digest,now);
+      if (existing) return publicReceipt(existing,true);
+      if (this.count("SELECT count(*) AS count FROM proposals WHERE created_at>?",now-DAY) >= PROPOSAL_LIMITS.perDay ||
+          this.count("SELECT count(*) AS count FROM proposals WHERE status IN ('pending','processing') AND expires_at>?",now) >= PROPOSAL_LIMITS.pending ||
+          this.count("SELECT count(*) AS count FROM proposals WHERE slug=? AND status IN ('pending','processing') AND expires_at>?",slug,now) >= PROPOSAL_LIMITS.perSlug) {
+        return errorResponse(new AgentProposalError(429,"queue_limit","The proposal queue limit was reached. Please try later."));
+      }
+      const id = crypto.randomUUID(), expires = now + DAY * PROPOSAL_LIMITS.pendingDays;
+      this.sql.exec("INSERT INTO proposals VALUES (?,?,?,?,?,?,?,?,?,?,'pending',NULL,NULL)",
+        id,operation,slug,baseRevision,markdown,summary,attribution ? JSON.stringify(attribution):null,digest,now,expires);
+      return publicReceipt({id,status:"pending",expires_at:expires});
+    }
+    const match = path.match(/^\/(detail|claim|reject|resolve)\/([^/]+)$/);
+    if (!match || !uuidPattern.test(match[2]) || (match[1] === "detail" ? req.method !== "GET" : req.method !== "POST")) {
+      return response({error:"proposal_not_found"},404);
+    }
+    const [,action,id] = match;
+    // The only await precedes the SELECT and all expected-state transitions.
+    const change = action === "resolve" ? await req.json() : null;
+    const row = this.first("SELECT * FROM proposals WHERE id=? AND expires_at>?",id,now);
+    if (!row) return response({error:"proposal_not_found"},404);
+    if (action === "detail") return response({proposal:fullRow(row)});
+    if (action === "resolve" ? row.status !== "processing" : row.status !== "pending") {
+      return response({error:"proposal_not_pending",proposal:summaryRow(row)},409);
+    }
+    if (action === "claim") {
+      this.sql.exec("UPDATE proposals SET status='processing' WHERE id=? AND status='pending'",id);
+      return response({proposal:fullRow({...row,status:"processing"})});
+    }
+    const status = action === "reject" ? "rejected" : change?.status;
+    if (action === "resolve" && !statuses.has(status)) return response({error:"invalid_resolution"},400);
+    const expires = now + DAY * PROPOSAL_LIMITS.resolvedDays;
+    const articleUrl = ["approved","sync_needed"].includes(status) ? "/" + encodeURIComponent(row.slug) : null;
+    const reason = typeof change?.error === "string" ? change.error.slice(0,100) : null;
+    this.sql.exec("UPDATE proposals SET status=?,expires_at=?,url=?,error=? WHERE id=?",status,expires,articleUrl,reason,id);
+    return response({proposal:summaryRow({...row,status,expires_at:expires,url:articleUrl,error:reason})});
+  }
+}

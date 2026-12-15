@@ -212,6 +212,14 @@ function analyticsConsentScript() {
 
   window.IndexmodContribution = { saved: path => trackContribution("saved", path) };
 
+  const gatewaySignals = new Set();
+  window.IndexmodAgentGateway = { record: stage => {
+    if (!["portal_visit", "delegation_copied"].includes(stage)) return;
+    if (!analyticsStarted) { gatewaySignals.add(stage); return; }
+    window.gtag("event", "indexmod_agent_" + stage);
+  } };
+
+
   function storedConsent(){
     try {
       return window.localStorage.getItem(key);
@@ -301,6 +309,8 @@ function analyticsConsentScript() {
     const path = editRoute ? window.location.pathname.slice("/edit".length) : window.location.pathname;
     trackContribution("opened", path);
     observeTraffic();
+    for (const stage of gatewaySignals) window.IndexmodAgentGateway.record(stage);
+    gatewaySignals.clear();
   }
 
   if(storedConsent() === "accepted"){

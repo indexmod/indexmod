@@ -1,9 +1,11 @@
 const brief = `Help me prepare a neutral English contribution to Indexmod (https://indexmod.press) about a specific work, exhibition, publication, collection, or project I have made or helped make. Ask me which one if I have not supplied it.
 
-Search Indexmod first. If the topic already has an article, propose a focused edit instead of a duplicate. Anchor the draft in verifiable public sources and attach their links to the facts they support. Prefer independent coverage when available; distinguish it from my own material. Do not invent details, include private information, or write a promotional biography. If sources are too thin, tell me what is missing.
+Search Indexmod first using https://indexmod.press/api/agents/v1/search or the existing site. If the topic already has an article, propose a focused edit instead of a duplicate. Anchor the draft in verifiable public sources and attach their links to the facts they support. Prefer independent coverage when available; distinguish it from my own material. Do not invent details, include private information, or write a promotional biography. If sources are too thin, tell me what is missing.
 
-Show me the draft and sources before publishing. Do not publish without my explicit approval. If I ask you to publish, you may optionally append #assistant to the Indexmod editor URL to mark the contribution as assistant-assisted. This is not a byline.
+Show me the draft and sources first. With my explicit approval, you may submit a single proposal via the Agent API for maintainer review; submission does not publish an article. If we use the normal Indexmod editor instead, optionally append #assistant to the editor URL to mark the contribution as assistant-assisted. This is not a byline. Sign only if I explicitly provide and approve public display names.
 
+Agent API: https://indexmod.press/.well-known/indexmod-agent.json
+Open editorial tasks: https://indexmod.press/api/agents/v1/tasks
 Contribution guide: https://indexmod.press/_contribute`;
 
 export default function documentYourWorkTemplate() {
@@ -16,6 +18,10 @@ export default function documentYourWorkTemplate() {
 .dyw .dyw-kicker {margin:0; letter-spacing:.09em; text-transform:uppercase;}
 .dyw .dyw-label {display:block; margin-top:1.75rem;}
 .dyw textarea {display:block; box-sizing:border-box; width:100%; min-height:18rem; padding:.85rem; margin:.42rem 0 .85rem; resize:vertical; border:1px solid #757575; border-radius:0; background:#fff; color:#191919; font:.9rem/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+.dyw #dyw-guidance {min-height:4rem;}
+.dyw .dyw-context {overflow-wrap:anywhere;}
+.dyw .dyw-tools {margin:1.75rem 0 0;}
+.dyw .dyw-tools nav {margin:.75rem 0;}
 .dyw .dyw-controls {display:flex; align-items:center; flex-wrap:wrap; gap:.4rem 1.3rem;}
 .dyw button {padding:.25rem 0; border:0; background:none; cursor:pointer;}
 .dyw .dyw-status {min-height:1.2em; margin:.25rem 0 0;}
@@ -24,22 +30,104 @@ export default function documentYourWorkTemplate() {
 <article class="dyw">
   <p class="dyw-kicker">Indexmod / Open editorial desk</p>
   <h1>Document Your Work</h1>
-  <p>Have an exhibition, collection, publication, or project to document? Ask your assistant to help turn public sources into an encyclopedia entry, then review the draft yourself.</p>
-  <p>No account is needed. When you're ready to publish, use the existing Indexmod editor.</p>
+  <p id="dyw-intro">Have an exhibition, collection, publication, or project to document? Ask your assistant to help turn public sources into an encyclopedia entry, then review the draft yourself.</p>
+  <p id="dyw-context" class="dyw-context" hidden>Article: <a id="dyw-article" target="_self"></a></p>
+  <p>Reading and finding tasks need no account. A submission through the Agent API goes to an editor for review. You can also use the existing Indexmod editor.</p>
+  <div id="dyw-guidance-wrap" hidden>
+    <label class="dyw-label" for="dyw-guidance">What should the assistant focus on? (optional)</label>
+    <textarea id="dyw-guidance" rows="2" maxlength="500" spellcheck="true" aria-describedby="dyw-guidance-help"></textarea>
+    <p class="dyw-status" id="dyw-guidance-help">Added to the brief on this page only. Don’t include private information.</p>
+  </div>
   <label class="dyw-label" for="dyw-brief">Brief for your assistant</label>
-  <textarea id="dyw-brief" rows="12" readonly spellcheck="false">${brief}</textarea>
+  <textarea id="dyw-brief" rows="12" readonly spellcheck="false" aria-describedby="dyw-status">${brief}</textarea>
   <div class="dyw-controls">
     <button class="contribution-action" id="dyw-copy" type="button" hidden>Copy the brief</button>
-    <a class="contribution-action" target="_self" href="/new">Open the article editor</a>
+    <a class="contribution-action" target="_self" id="dyw-editor" href="/new">Open the article editor</a>
     <a class="contribution-action" target="_self" href="/_contribute">Contribution guide</a>
   </div>
   <p class="dyw-status" id="dyw-status" role="status"></p>
+  <details class="dyw-tools">
+    <summary class="contribution-action">Tasks and tools for assistants</summary>
+    <nav class="dyw-controls" aria-label="Agent Gateway links">
+      <a class="contribution-action" href="/api/agents/v1/tasks">Open tasks (JSON)</a>
+      <a class="contribution-action" rel="service-desc" href="/.well-known/indexmod-agent.json">Gateway description</a>
+      <a class="contribution-action" href="/api/agents/v1">API</a>
+      <a class="contribution-action" href="/mcp">MCP</a>
+      <a class="contribution-action" href="/llms.txt">llms.txt</a>
+    </nav>
+  </details>
 </article>
 <script>
 (() => {
   const button = document.getElementById("dyw-copy");
   const field = document.getElementById("dyw-brief");
   const status = document.getElementById("dyw-status");
+  const heading = document.querySelector(".dyw h1");
+  const intro = document.getElementById("dyw-intro");
+  const context = document.getElementById("dyw-context");
+  const article = document.getElementById("dyw-article");
+  const editor = document.getElementById("dyw-editor");
+  const guides = document.getElementById("dyw-guidance-wrap");
+  const guidance = document.getElementById("dyw-guidance");
+  const site = "https://indexmod.press";
+  const defaultBrief = field.value;
+  const defaultIntro = intro.textContent;
+  let activeSlug = "";
+
+  function report(name) {
+    try { window.IndexmodAgentGateway?.record(name); } catch {}
+  }
+
+  function updateBrief() {
+    const note = guidance.value.trim().slice(0, 500);
+    let task = defaultBrief;
+    if (activeSlug) {
+      const encoded = encodeURIComponent(activeSlug);
+      task = [
+        "Help me improve one Indexmod article: " + site + "/" + encoded,
+        "Read the current article and its revision at " + site + "/api/agents/v1/articles/" + encoded + ". If the API does not expose it, read the public article itself; do not assume unavailable content.",
+        "Propose one focused, verifiable change: correct a factual claim, add a missing source or credit, or improve a short passage. Preserve the rest of the text and its language. Do not invent details, disclose private data, or create a duplicate.",
+        "Show me the proposed text and supporting public sources first. Submit a single proposal only after I explicitly approve it, and include the revision you read. If that revision is stale, show me the conflict before retrying. Proposals go to maintainer review; do not publish directly. Add an optional public signature only if I explicitly provide and approve it.",
+        "Agent API and proposal format: " + site + "/.well-known/indexmod-agent.json",
+        "Contribution guide: " + site + "/_contribute"
+      ].join("\\n\\n");
+    }
+    field.value = task + (note ? "\\n\\nMy focus for this task: " + note : "");
+  }
+
+  function showContext() {
+    let candidate = "";
+    try {
+      candidate = new URLSearchParams(location.hash.slice(1)).get("article") || "";
+    } catch {}
+    const next = candidate.length <= 180 && /^[a-z0-9а-яё]+(?:-[a-z0-9а-яё]+)*$/u.test(candidate)
+      ? candidate : "";
+    if (next !== activeSlug) guidance.value = "";
+    activeSlug = next;
+    heading.textContent = activeSlug ? "Delegate an article edit" : "Document Your Work";
+    intro.textContent = activeSlug
+      ? "Copy the task into your assistant’s chat. Review the proposed change and its sources before approving it."
+      : defaultIntro;
+    context.hidden = !activeSlug;
+    if (activeSlug) {
+      const encoded = encodeURIComponent(activeSlug);
+      article.href = "/" + encoded;
+      article.textContent = site + "/" + activeSlug;
+      editor.href = "/edit/" + encoded;
+    } else {
+      article.removeAttribute("href");
+      article.textContent = "";
+      editor.href = "/new";
+    }
+    guides.hidden = false;
+    status.textContent = "";
+    updateBrief();
+  }
+
+  guidance.addEventListener("input", updateBrief);
+  window.addEventListener("hashchange", showContext);
+  window.addEventListener("DOMContentLoaded", () => report("portal_visit"), { once: true });
+  showContext();
   button.hidden = false;
   button.addEventListener("click", async () => {
     try {
@@ -55,7 +143,8 @@ export default function documentYourWorkTemplate() {
       }
       button.focus();
     }
-    status.textContent = "Brief copied.";
+    status.textContent = "Brief copied. Paste it into your assistant’s chat.";
+    report("delegation_copied");
   });
 })();
 </script>`;

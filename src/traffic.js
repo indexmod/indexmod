@@ -5,6 +5,7 @@ const LIFETIME = 365 * 86400;
 const encoding = new TextEncoder();
 const known = new Set(TRAFFIC_GROUPS);
 const series = new Set(["edge", "browser"]);
+const gatewayMetricKeys = new Set(["requests", "ai_requests", "opt_in_first", "opt_in_return", "proposed", "published"]);
 const responses = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const hex = data => Array.from(new Uint8Array(data), x => x.toString(16).padStart(2, "0")).join("");
 const unhex = s => Uint8Array.from(s.match(/../g), n => parseInt(n, 16));
@@ -150,6 +151,22 @@ export class TrafficCounts {
     if (this.lastPruned !== day) {
       this.sql.exec("DELETE FROM counts WHERE day < ?", earliest);
       this.lastPruned = day;
+    }
+    if (path === "/agent-metrics") {
+      if (req.method === "GET") {
+        return Response.json(this.sql.exec("SELECT day, group_id AS metric, count FROM counts WHERE kind = 'gateway' AND day >= ? ORDER BY day DESC", earliest).toArray());
+      }
+      if (req.method === "POST") {
+        const metrics = await req.json();
+        if (!Array.isArray(metrics) || metrics.length > gatewayMetricKeys.size || !metrics.every(x => gatewayMetricKeys.has(x))) {
+          return new Response(null, {status:400});
+        }
+        // No per-client identifiers are persisted, only one integer per UTC day and metric.
+        for (const metric of new Set(metrics)) {
+          this.sql.exec("INSERT INTO counts VALUES (?, 'gateway', ?, 1) ON CONFLICT(day, kind, group_id) DO UPDATE SET count = count + 1", day, metric);
+        }
+        return new Response(null, {status:204});
+      }
     }
     if (path === "/report" && req.method === "GET") {
       const rows = this.sql.exec("SELECT * FROM counts WHERE day >= ?", earliest).toArray();

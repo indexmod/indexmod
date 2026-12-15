@@ -5,6 +5,7 @@ import {
   findPageByPermalink,
   deletePage,
   putAdminPrompt,
+  putHtml,
   savePage,
   getIndexPages,
   getLegacyIndexPages
@@ -40,6 +41,13 @@ import articleTemplate from "./templates/article.js";
 import documentYourWorkTemplate from "./templates/document-your-work.js";
 import adminPanelTemplate from "./templates/admin-panel.js";
 import adminTrafficTemplate from "./templates/admin-traffic.js";
+import adminAgentGateway from "./templates/admin-agent-gateway.js";
+import { isAgentRoute, routeAgentGateway } from "./agent-gateway.js";
+import { validateAgentMarkdown, loadAgentPublicationSnapshot } from "./agent-publication.js";
+import { collectAgentMetrics, readAgentMetrics } from "./agent-metrics.js";
+import { articleRevision, submitAgentProposal, listAgentProposals, getAgentProposal, reviewAgentProposal, putAgentMarkdown } from "./agent-proposals.js";
+export { AgentProposals } from "./agent-proposals.js";
+
 import { browserTraffic, isTrafficOwner, markTrafficOwner, queueEdgeTraffic, readTraffic } from "./traffic.js";
 export { TrafficCounts } from "./traffic.js";
 import adminPromptTemplate from "./templates/admin-prompt.js";
@@ -64,6 +72,12 @@ url.pathname;
 
 
 try {
+
+if (isAgentRoute(path)) return routeAgentGateway(req, url, env, ctx, {
+  revision:articleRevision,
+  submit:(request, bindings)=>submitAgentProposal(request,bindings,{validate:proposal=>Boolean(validateAgentMarkdown(proposal.markdown,proposal.slug))}),
+  record:recordAgentMetrics
+});
 
 const target = redirectTarget(url, path === "/document-your-work/" ? "/document-your-work" : path);
 // Resolve article permalinks before redirecting a GET/HEAD, so host and
@@ -97,6 +111,33 @@ return denied;
 
 }
 
+
+if (path === "/admin/agents") {
+  if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405,headers:{Allow:"GET, HEAD","Cache-Control":"no-store"}});
+  return renderPage(
+    adminAgentGateway(await readAgentMetrics(env)),
+    '<a href="/admin/panel">К списку статей</a><a href="/admin/traffic">Статистика</a>',
+    buildMeta({title:"Шлюз ассистентов",language:"ru",robots:"noindex,nofollow",url:"https://indexmod.press/admin/agents"}),
+    {admin:true}
+  );
+}
+if (path === "/_admin/agent-proposals") {
+  if (req.method !== "GET") return new Response(null,{status:405,headers:{Allow:"GET"}});
+  return listAgentProposals(env);
+}
+const agentReviewRoute = path.match(/^\/_admin\/agent-proposals\/([a-zA-Z0-9_-]{10,100})(?:\/(approve|reject))?$/);
+if (agentReviewRoute) {
+  const [,id,action] = agentReviewRoute;
+  if (!action) {
+    if (req.method !== "GET") return new Response(null,{status:405,headers:{Allow:"GET"}});
+    return getAgentProposal(env,id);
+  }
+  return reviewAgentProposal(req,env,{
+    id,action,
+    loadArticle:slug=>loadAgentPublicationSnapshot(env,slug),
+    saveArticle:draft=>publishAgentProposal(env,ctx,draft)
+  });
+}
 
 if (path === "/admin/traffic") {
   if (!["GET", "HEAD"].includes(req.method)) {
@@ -430,7 +471,7 @@ if (path === "/admin/panel") {
   const view = catalogue && adminView(catalogue, url.searchParams.get("q") || "");
   return renderPage(
     adminPanelTemplate(view),
-    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Статистика</a><a href="/new">New article</a>',
+    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Статистика</a><a href="/admin/agents">Предложения ассистентов</a><a href="/new">New article</a>',
     buildMeta({ title: "Admin panel", robots: "noindex,nofollow", url: "https://indexmod.press/admin/panel" }),
     { status: catalogue ? 200 : 503, admin: true }
   );
@@ -1505,7 +1546,7 @@ export default {
     const response = await worker.fetch(req, env, ctx);
     const url = new URL(req.url);
     const target = redirectTarget(url, url.pathname === "/document-your-work/" ? "/document-your-work" : url.pathname);
-    if (target && response.status !== 301) return Response.redirect(target, 301);
+    if (target && !isAgentRoute(url.pathname) && response.status !== 301) return Response.redirect(target, 301);
     queueEdgeTraffic(req, env, ctx, response, url);
     // Includes editor errors and missing editor pages, not just rendered forms.
     if (url.pathname !== "/_media" && /^\/(?:edit(?:\/|$)|new(?:\/|$)|_)/.test(url.pathname)) {
@@ -1518,6 +1559,36 @@ export default {
   }
 };
 
+
+
+function recordAgentMetrics(ctx, env, events) {
+  ctx?.waitUntil?.(collectAgentMetrics(env, events).catch(() => {}));
+}
+
+async function publishAgentProposal(env, ctx, draft) {
+  const {slug,markdown,operation} = draft;
+  const page = validateAgentMarkdown(markdown,slug);
+  if (!page) return {ok:false,invalid:true,conflict:true};
+  const html = await renderArticleDocument(page,slug,env);
+  const stored = await putAgentMarkdown(env,draft);
+  if (!stored) return {ok:false,conflict:true};
+  const url = "/" + encodeURIComponent(slug);
+  recordAgentMetrics(ctx,env,["published"]);
+  try {
+    if (await getFile(env,slug) !== markdown) return {ok:true,url,syncNeeded:true};
+    await putHtml(env,slug,html);
+    if (await getFile(env,slug) !== markdown) return {ok:true,url,syncNeeded:true};
+    await updateIndexPage(env,{
+      slug,title:page.title,created:page.created,updated:page.updated,
+      robots:page.catalogRobots,readiness:page.readiness,draft:page.draft,
+      placeholder:page.placeholder,adminActivity:operation==="create"?"added":"edited"
+    });
+    return {ok:true,url};
+  } catch {
+    // The R2 Markdown already committed; never try the write again blindly.
+    return {ok:true,url,syncNeeded:true};
+  }
+}
 
 
 async function renderArticleDocument(

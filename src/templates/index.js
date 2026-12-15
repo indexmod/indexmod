@@ -1,3 +1,5 @@
+import { attentionEntries } from "../agent-catalogue.js";
+
 export default function indexTemplate(pages = []) {
   const latestPage = pages.reduce((latest, page) => {
     if (!latest || (page.updatedAt || 0) > (latest.updatedAt || 0)) {
@@ -77,11 +79,7 @@ function renderContributionTopics(pages) {
   const createdTime = p => /^\d{4}-\d{2}-\d{2}$/.test(p.created || "") ? Date.parse(p.created) : NaN;
   const recent = ordinary.filter(p => p.readiness === "ready" && Number.isFinite(createdTime(p)))
     .sort((a,b) => createdTime(b) - createdTime(a) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0,3);
-  const attention = ordinary.filter(p => p.readiness === "research-stub")
-    .sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0,3);
-  // Editorial picks stay separate from the catalogue and indexing policy.
-  const pinned = ordinary.find(p => p.slug === "hezi-ma" && p.readiness === "starter-template");
-  if (pinned) attention.unshift(pinned);
+  const attention = attentionEntries(ordinary);
   const article = p => `<a href="/${encodeURIComponent(p.slug)}">${escapeHtml(p.title || p.slug)}</a>`;
   const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-action" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
   return `
