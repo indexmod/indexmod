@@ -1,6 +1,7 @@
 export default function adminPromptTemplate(prompt = "") {
   return `
-<textarea id="prompt">${escapeHtml(prompt)}</textarea>
+<h1>Editorial prompt</h1>
+<textarea id="prompt" aria-label="Editorial prompt">${escapeHtml(prompt)}</textarea>
 
 <script>
 async function savePrompt(){
@@ -16,7 +17,7 @@ async function savePrompt(){
     return;
   }
 
-  location.href = "/";
+  location.href = "/admin/prompt";
 }
 </script>
 `;

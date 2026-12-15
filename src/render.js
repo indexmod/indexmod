@@ -27,7 +27,9 @@ rightUI,
 
 pageMeta,
 
-options.logoUI || ""
+options.logoUI || "",
+
+options
 
 ),
 

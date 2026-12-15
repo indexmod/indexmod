@@ -404,6 +404,7 @@ const batch = await Promise.all(markdownObjects.map(async object => {
     slug,
     title: parsed.title || storageSlug,
     created: parsed.created || "",
+    updated: parsed.updated || "",
     robots: parsed.robots,
     draft: parsed.draft,
     placeholder: isPlaceholder(parsed.content),
@@ -435,6 +436,14 @@ if (result.truncated) {
   return { done:false, cursor:result.cursor, count:pages.length };
 }
 
+// Keep the last known write type if this is still the exact same stored revision.
+const old = new Map((await getIndexPages(env) || []).map(page => [page.slug, page]));
+for (const page of pages) {
+  const prior = old.get(page.slug);
+  if (prior?.adminActivity && prior.storageSlug === page.storageSlug && prior.updatedAt === page.updatedAt) {
+    page.adminActivity = prior.adminActivity;
+  }
+}
 await putIndexPages(env, pages);
 await env.PAGES.delete(buildingIndexPagesFile);
 return { done:true, cursor:null, count:pages.length };
@@ -604,6 +613,7 @@ permalink || slug,
 title:
 parsed.title || slug,
 created: parsed.created || "",
+updated: parsed.updated || "",
 robots: parsed.robots,
 draft: parsed.draft,
 placeholder: isPlaceholder(parsed.content),
@@ -1155,6 +1165,7 @@ slug:
 fm.slug || "",
 
 created: fm.created || "",
+updated: fm.updated || "",
 
 robots: fm.robots || "",
 draft: fm.draft === "true",

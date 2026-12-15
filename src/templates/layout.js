@@ -1,5 +1,6 @@
 import { publicLinks } from "../url-policy.js";
 import { og, structuredData } from "../meta.js";
+import { adminCss } from "./admin-panel.js";
 
 const assetVersion = "20261001-map-dot";
 
@@ -7,7 +8,8 @@ export default function layout(
   c,
   rightUI = "",
   meta = {},
-  logoUI = ""
+  logoUI = "",
+  { admin = false } = {}
 ) {
   const title = meta.title || "Indexmod";
   const description = meta.description || "Indexmod — independent fashion and art encyclopedia";
@@ -36,9 +38,9 @@ export default function layout(
 ${og({ ...meta, title, description, url })}
 ${structuredData({ ...meta, title, description, url })}
 <link rel="stylesheet" href="${styleHref("/styles/base.css")}">
-<link rel="stylesheet" href="${styleHref("/styles/view.css")}">
-<link rel="stylesheet" href="${styleHref("/styles/editor.css")}">
-<link rel="stylesheet" href="${styleHref("/styles/index.css")}">
+${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/view.css")}">`}
+${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/editor.css")}">`}
+${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/index.css")}">`}
 <style>
 .contribution-note, .contribution-action {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -58,8 +60,9 @@ ${structuredData({ ...meta, title, description, url })}
   outline-offset: 3px;
 }
 </style>
+${admin ? adminCss : ""}
 </head>
-<body>
+<body${admin ? ' class="admin-page"' : ""}>
 ${statusHeader()}
 <header class="site-header">
 <div class="site-brand">
@@ -75,7 +78,7 @@ ${rightUI}
 <main>
 ${c}
 </main>
-<footer class="site-footer">
+${admin ? "" : `<footer class="site-footer">
 <nav class="footer-nav" aria-label="Footer links">
   <a class="footer-mini-logo" href="/" aria-label="Indexmod home">
     <img src="/logo.svg" alt="" width="24" height="24">
@@ -90,9 +93,9 @@ ${c}
   <a href="https://mod.indexmod.press/">Mod Chat</a>
 </nav>
 </footer>
-${consentBanner()}
+${consentBanner()}`}
 ${statusScript()}
-${analyticsConsentScript()}
+${admin ? "" : analyticsConsentScript()}
 </body>
 </html>
 `;

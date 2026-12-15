@@ -514,3 +514,89 @@ test("editor and article actions use the shared contribution design", async () =
   assert.match(edit, /\.contribution-note, \.contribution-action \{[^}]*monospace/);
   assert.match(edit, /\.contribution-action, \.contribution-note a \{[^}]*color:\s*#1a73e8;[^}]*font-weight:\s*600;[^}]*text-decoration:\s*none;/);
 });
+
+const adminHost = "https://indexmod.press";
+const adminRequest = (env, path, body) => request(adminHost + path, env, {
+  headers: { Authorization: "Basic " + btoa("admin:fixture-only"), "Content-Type": "application/json" },
+  ...(body ? {method:"POST", body:JSON.stringify(body)} : {})
+});
+
+test("private admin displays twenty total recent entries and searches the whole catalogue with one R2 read", async () => {
+  const cat = Array.from({length: 32}, (_, i) => ({
+    slug: "article-" + i, title: "Article & " + i,
+    created: "2026-09-01", updatedAt: Date.UTC(2026, 8, 1 + i), adminActivity: i % 2 ? "edited" : "added"
+  }));
+  cat.push({slug:"редкая-страница",storageSlug:"архив",title:"Редкая страница",created:"2022-01-10",draft:true});
+  cat.push({slug:"legal",title:"Reserved",updatedAt:Date.UTC(2027,0,1)});
+  const env = fixtureEnv({"index.pages.seo-v2.json":JSON.stringify(cat)});
+  env.ADMIN_PASSWORD = "fixture-only";
+  const get = env.PAGES.get;
+  const reads = [];
+  env.PAGES.get = async key => { reads.push(key); return get(key); };
+  env.PAGES.list = async () => { throw new Error("Admin must not enumerate R2"); };
+  assert.equal((await request(adminHost + "/admin/panel", env)).status,401);
+  assert.deepEqual(reads, []);
+  const panel = await adminRequest(env, "/admin/panel");
+  const html = await panel.text();
+  assert.equal(panel.headers.get("Cache-Control"), "no-store");
+  assert.equal(panel.headers.get("X-Robots-Tag"), "noindex");
+  assert.match(html, /class="admin-page"/);
+  assert.doesNotMatch(html, /googletagmanager|Next articles|Delete selected/);
+  assert.equal((html.match(/class="admin-row"/g) || []).length,20);
+  assert.match(html, /Recently edited[\s\S]*Article &amp; 31[\s\S]*Recently added[\s\S]*Article &amp; 30/);
+  assert.doesNotMatch(html, /data-slug="(?:article-0|legal|редкая-страница)"/);
+  assert.deepEqual(reads.splice(0), ["index.pages.seo-v2.json"]);
+  for (const q of ["редкая", "/редкая-страница", "архив", adminHost + "/%D1%80%D0%B5%D0%B4%D0%BA%D0%B0%D1%8F-%D1%81%D1%82%D1%80%D0%B0%D0%BD%D0%B8%D1%86%D0%B0?q=one"]) {
+    const search = await adminRequest(env, "/admin/panel?q=" + encodeURIComponent(q));
+    const result = await search.text();
+    assert.match(result, /Showing 1 of 1 matches/);
+    assert.match(result, /data-storage="архив"/);
+    assert.match(result, /Редкая страница/);
+    assert.deepEqual(reads.splice(0), ["index.pages.seo-v2.json"]);
+  }
+  const many = await (await adminRequest(env, "/admin/panel?q=article")).text();
+  assert.match(many, /Showing 20 of 32 matches/);
+  const none = await (await adminRequest(env, "/admin/panel?q=%3Cno%3E")).text();
+  assert.match(none, /No articles found/);
+  assert.match(none, /value="&lt;no&gt;"/);
+});
+
+test("admin prefers the SEO catalogue, uses a legacy fallback, and never sweeps R2 when both are missing", async () => {
+  const env = fixtureEnv();
+  env.ADMIN_PASSWORD = "fixture-only";
+  env.PAGES.list = async () => { throw new Error("Admin must not enumerate R2"); };
+  assert.match(await (await adminRequest(env, "/admin/panel?q=empty")).text(), /Old cache/);
+  env.PAGES.files.delete("index.pages.json");
+  assert.equal((await adminRequest(env, "/admin/panel")).status,503);
+});
+
+test("only authenticated admin operations can rename and delete fixture articles; activity survives rebuild", async () => {
+  const env = fixtureEnv();
+  env.ADMIN_PASSWORD = "fixture-only";
+  await warmSeoIndex(env);
+  const path = "/_admin/permalink";
+  assert.equal((await request(adminHost + path, env, {method:"POST",body:"{}"})).status,401);
+  for (const bad of ["legal", "home", "sample?query", "old-slug", "тема"]) {
+    assert.ok([400,409].includes((await adminRequest(env, path, {storageSlug:"sample",permalink:bad})).status));
+  }
+  const newContent = "---\ntitle: Fixture article\nslug: fixture-article\ncreated: 2020-01-01\n---\n\nExample article content.";
+  const publish = content => request(adminHost + "/_save", env, {method:"POST",body:JSON.stringify({content})});
+  assert.equal((await publish(newContent)).status,200);
+  const marker = slug => JSON.parse(env.PAGES.files.get("index.pages.seo-v2.json")).find(item => item.slug === slug)?.adminActivity;
+  assert.equal(marker("fixture-article"),"added");
+  await warmSeoIndex(env);
+  assert.equal(marker("fixture-article"),"added");
+  assert.equal((await publish(newContent + " An edit.")).status,200);
+  await warmSeoIndex(env);
+  assert.equal(marker("fixture-article"),"edited");
+  const renamed = await adminRequest(env, path, {storageSlug:"fixture-article",permalink:"fixture-renamed"});
+  assert.equal(renamed.status,200);
+  assert.equal(marker("fixture-renamed"),"edited");
+  assert.equal(marker("fixture-article"),undefined);
+  assert.match(await (await adminRequest(env, "/admin/panel?q=fixture-renamed")).text(), /Fixture article/);
+  assert.equal((await request(adminHost + "/fixture-renamed", env)).status,200);
+  assert.equal((await adminRequest(env, "/_admin/delete", {storageSlug:"fixture-renamed"})).status,200);
+  assert.equal(env.PAGES.files.has("fixture-renamed.md"),false);
+  assert.equal(env.PAGES.files.has("fixture-renamed.html"),false);
+  assert.match(await (await adminRequest(env, "/admin/panel?q=fixture-renamed")).text(), /No articles found/);
+});

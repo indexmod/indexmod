@@ -54,10 +54,12 @@ export async function updateIndexPage(env, page, previousSlug = "") {
   }
 
   const oldSlug = previousSlug || page.slug;
+  const existed = pages.some(item => item.slug === oldSlug || item.slug === page.slug);
   pages = pages.filter((item) => item.slug !== oldSlug);
   const storedPage = await env.PAGES.head(`${page.slug}.md`);
   pages.push({
     ...page,
+    adminActivity: page.adminActivity || (existed ? "edited" : "added"),
     storageSlug: page.slug,
     updatedAt: storedPage?.uploaded
       ? new Date(storedPage.uploaded).getTime()

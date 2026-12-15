@@ -4,7 +4,6 @@ import {
   getAdminPrompt,
   findPageByPermalink,
   deletePage,
-  listStoredPagesPage,
   putAdminPrompt,
   savePage,
   getIndexPages,
@@ -27,6 +26,7 @@ import {
   updateIndexPage
 } from "./build.js";
 import { normalizeSlug } from "./slug.js";
+import { adminView, isReservedAdminSlug } from "./admin-catalogue.js";
 
 import { buildMeta } from "./meta.js";
 import { legalMarkdown, freeSubdomainMarkdown } from "./legal.js";
@@ -290,7 +290,7 @@ if (!catalogue) {
     status:503, headers:{"Retry-After":"60","Cache-Control":"no-store"}
   });
 }
-return Response.json(catalogue.filter(isPublicPage));
+return Response.json(catalogue.filter(isPublicPage).map(({ adminActivity, updated, ...page }) => page));
 
 }
 
@@ -369,6 +369,7 @@ adminPromptTemplate(prompt),
 
 
 `
+<a href="/admin/panel" target="_self">Articles</a>
 <button onclick="savePrompt()">
 Save
 </button>
@@ -381,7 +382,8 @@ title:"Prompt",
 
 robots:"noindex,nofollow"
 
-})
+}),
+{ admin: true }
 
 );
 
@@ -400,81 +402,19 @@ robots:"noindex,nofollow"
 // ======================
 
 
-if(
-path === "/admin/panel"
-){
-
-
-const {
-pages,
-nextCursor
-} =
-await listStoredPagesPage(
-env,
-{
-cursor: url.searchParams.get("cursor") || undefined
+if (path === "/admin/panel") {
+  if (!["GET", "HEAD"].includes(req.method)) {
+    return new Response("method not allowed", { status: 405, headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" } });
+  }
+  const catalogue = await getIndexPages(env) || await getLegacyIndexPages(env);
+  const view = catalogue && adminView(catalogue, url.searchParams.get("q") || "");
+  return renderPage(
+    adminPanelTemplate(view),
+    '<a href="/admin/prompt">Prompt</a><a href="/new">New article</a>',
+    buildMeta({ title: "Admin panel", robots: "noindex,nofollow", url: "https://indexmod.press/admin/panel" }),
+    { status: catalogue ? 200 : 503, admin: true }
+  );
 }
-);
-
-const counts =
-new Map();
-
-
-pages.forEach(page => {
-
-
-const key =
-page.title
-.toLocaleLowerCase()
-.replace(/[^\p{L}\p{N}]+/gu, "");
-
-
-counts.set(
-key,
-(counts.get(key) || 0) + 1
-);
-
-
-});
-
-
-pages.forEach(page => {
-
-
-const key =
-page.title
-.toLocaleLowerCase()
-.replace(/[^\p{L}\p{N}]+/gu, "");
-
-page.duplicate =
-(counts.get(key) || 0) > 1;
-
-
-});
-
-
-return renderPage(
-
-adminPanelTemplate(
-pages,
-nextCursor
-),
-
-"",
-
-buildMeta({
-
-title:"Admin panel",
-
-robots:"noindex,nofollow"
-
-})
-
-);
-
-
-}
-
 
 
 // ======================
@@ -499,6 +439,10 @@ return new Response(
 }
 
 
+if (req.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
+  return new Response("Send article changes as JSON.", { status: 415 });
+}
+
 const body =
 await req.json();
 
@@ -509,17 +453,21 @@ const permalink =
 normalizeSlug(body.permalink || "");
 
 
-if(!storageSlug || !permalink){
+if(!storageSlug || !permalink || body.permalink !== permalink || permalink.length > 160){
 
 
 return new Response(
-"permalink missing",
+"Use lowercase letters, numbers and single hyphens for the slug.",
 { status:400 }
 );
 
 
 }
 
+
+if (isReservedAdminSlug(storageSlug) || isReservedAdminSlug(permalink) || legacyArticleAliases.has(permalink)) {
+  return new Response("This address is reserved.", { status: 409 });
+}
 
 const content =
 await getFile(env, storageSlug);
@@ -536,6 +484,11 @@ return new Response(
 
 }
 
+
+const previous = parse(content);
+if (normalizeSlug(previous.slug || storageSlug) === permalink && storageSlug === permalink) {
+  return Response.json({ ok: true, permalink });
+}
 
 const existing =
 await findPageByPermalink(env, permalink);
@@ -559,9 +512,6 @@ return new Response(
 
 }
 
-
-const previous =
-parse(content);
 
 const nextContent =
 replaceFrontmatterValue(
@@ -606,6 +556,8 @@ env,
 slug:permalink,
 title:next.title || permalink,
 created:next.created,
+updated:next.updated,
+adminActivity:"edited",
 robots:next.catalogRobots,
 readiness:next.readiness,
 draft:next.draft,
@@ -645,11 +597,19 @@ return new Response(
 }
 
 
+if (req.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
+  return new Response("Send article changes as JSON.", { status: 415 });
+}
+
 const body =
 await req.json();
 
 const storageSlug =
 normalizeSlug(body.storageSlug || "");
+
+if (!storageSlug || body.storageSlug !== storageSlug || isReservedAdminSlug(storageSlug)) {
+  return new Response("This article cannot be deleted here.", { status: 400 });
+}
 
 const content =
 await getFile(env, storageSlug);
@@ -705,6 +665,10 @@ return new Response(
 
 }
 
+
+if (req.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
+  return new Response("Send article changes as JSON.", { status: 415 });
+}
 
 const body =
 await req.json();
@@ -1005,6 +969,7 @@ slug,
 title:
 page.title || slug,
 created: page.created,
+updated: page.updated,
 robots: page.catalogRobots,
 readiness: page.readiness,
 draft: page.draft,
