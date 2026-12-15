@@ -57,8 +57,8 @@ test("article shows one manual edit and copies one scoped task directly", async 
   assert.equal(b.copied(), undefined);
   await b.button.click();
   assert.ok(b.copied().includes("https://indexmod.press/" + encodeURIComponent("афиша-2026")));
-  assert.match(b.copied(), /Do not publish or submit anything without my approval/);
-  assert.match(b.status.textContent, /Paste it into your assistant’s chat to see a suggested edit/);
+  assert.match(b.copied(), /I am asking you to publish that one change/);
+  assert.match(b.status.textContent, /Send it to your assistant to publish one verified edit and get the live link/);
   assert.deepEqual(b.records, ["delegation_copied"]);
 });
 
@@ -73,13 +73,13 @@ test("article clipboard denial reveals a selectable task without claiming copy",
   assert.deepEqual(b.records, []);
 });
 
-test("article handoff passes one approved edit only; notes stay local and copy is explicit", async () => {
+test("article handoff authorizes one verified edit; notes stay local and copy is explicit", async () => {
   const b = portalBrowser("#article=афиша-2026", "Default brief");
   const encoded = encodeURIComponent("афиша-2026");
   assert.equal(b.heading.textContent, "Delegate an article edit");
   assert.equal(b.elements("dyw-editor").href, "/edit/" + encoded);
   assert.ok(b.elements("dyw-brief").value.includes("https://indexmod.press/api/agents/v1/articles/" + encoded));
-  assert.match(b.elements("dyw-brief").value, /Submit a single proposal only after I explicitly approve/);
+  assert.match(b.elements("dyw-brief").value, /I am asking you to publish that one verified change/);
   assert.equal(b.copied(), null);
   const note = b.elements("dyw-guidance");
   note.value = "<script>private local example</script>";

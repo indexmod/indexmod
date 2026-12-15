@@ -5,7 +5,7 @@ import { legacyArticleAliases } from "./related-links.js";
 import { ORIGIN, isPlaceholder } from "./url-policy.js";
 
 const DAY = 86400000;
-export const PROPOSAL_LIMITS = Object.freeze({ jsonBytes:65536, markdownBytes:49152, perDay:40, pending:100, perSlug:3, pendingDays:3, resolvedDays:14 });
+export const PROPOSAL_LIMITS = Object.freeze({ jsonBytes:65536, markdownBytes:49152, perDay:40, pending:100, perSlug:3, autoPerSlugDay:3, pendingDays:3, resolvedDays:14 });
 const revisionPattern = /^sha256:[0-9a-f]{64}$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const headers = { "Cache-Control":"no-store", "X-Robots-Tag":"noindex", "X-Content-Type-Options":"nosniff" };
@@ -178,9 +178,24 @@ function bus(env, path, input) {
   return stub(env).fetch("https://agent-proposals.internal" + path, input === undefined ? undefined
     : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
 }
-export async function enqueueAgentProposal(env, input, { validate } = {}) {
+export async function enqueueAgentProposal(env, input, { validate, autoPublish } = {}) {
   try {
+    let publishAttribution = false;
+    if (autoPublish) {
+      if (!input || typeof input !== "object" || Array.isArray(input) || input.publish !== true) {
+        fail(400,"publication_intent_required","Set publish to true only when the person you represent has asked to publish this change.");
+      }
+      const {publish: _publish, publishAttribution: credit, ...proposal} = input;
+      if (credit !== undefined && typeof credit !== "boolean") {
+        fail(400,"invalid_publication_intent","publishAttribution must be a boolean.");
+      }
+      publishAttribution = credit === true;
+      input = proposal;
+    }
     const validated = validateAgentProposal(input);
+    if (autoPublish && validated.slug === "hezi-ma") {
+      fail(409,"editorially_pinned","This pinned article is excluded from automatic publication.");
+    }
     if (typeof validate === "function") {
       const result = await validate(validated);
       if (result === false || result?.ok === false) fail(400,"canonical_content_invalid","The article did not pass publication validation.");
@@ -188,7 +203,16 @@ export async function enqueueAgentProposal(env, input, { validate } = {}) {
     const digest = await articleRevision(JSON.stringify([
       validated.operation,validated.slug,validated.baseRevision,validated.markdown
     ]));
-    return await bus(env,"/submit",{...validated,digest});
+    const accepted = await bus(env,"/submit",{...validated,digest,autoPublish:Boolean(autoPublish)});
+    if (!autoPublish || !accepted.ok) return accepted;
+    const receipt = await accepted.json();
+    if (receipt.duplicate) return automaticReceipt(receipt.proposal,true);
+    const id = receipt.proposal.id;
+    const outcome = await runClaimedPublication(env,id,validated,{
+      ...autoPublish, publishAttribution, automatic:true
+    });
+    const data = await outcome.json();
+    return automaticReceipt(data.proposal ?? {id,status:"needs_check",error:data.error},false);
   } catch (error) { return errorResponse(error); }
 }
 
@@ -279,6 +303,70 @@ export function preparePublishedAgentMarkdown(proposal, previousMarkdown, { publ
     (by ? " (" + by + ")." : "") + "\n";
 }
 
+function sourceSupportedArticle(body) {
+  const sources = /^#{2,3}[ \t]+(?:Citations|References|Sources)[ \t]*$/im.exec(body);
+  if (!sources) return false;
+  const prose = body.slice(0,sources.index);
+  const refs = body.slice(sources.index+sources[0].length).split(/^#{2,3}[ \t]+/m)[0];
+  const cited = new Set([...prose.matchAll(/\]\(#citation-([0-9]{1,8})\)/g)].map(m=>m[1]));
+  const entries = [...refs.matchAll(/<a id="citation-([0-9]{1,8})"><\/a>/g)];
+  const publicLink = href => {
+    try {
+      const url = new URL(href);
+      const host = url.hostname;
+      return /^https?:$/.test(url.protocol) && /\.[a-z][a-z0-9-]+$/i.test(host)
+        && !/(?:^|\.)(?:localhost|local|internal|invalid|test|indexmod\.press)$/i.test(host);
+    } catch { return false; }
+  };
+  return entries.some((entry,i)=>{
+    if (!cited.has(entry[1])) return false;
+    let found = false;
+    const citation = refs.slice(entry.index+entry[0].length,entries[i+1]?.index ?? refs.length);
+    marked.walkTokens(marked.lexer(citation), token=>{ if(token.type==="link"&&publicLink(token.href)) found=true; });
+    return found;
+  });
+}
+
+function visibleWords(body) {
+  // Count words rather than bytes so equivalent scripts are treated alike. Keep URL words in the bound.
+  return body.replace(/^##[ \t]+Updates Review[ \t]*$[\s\S]*/im,"")
+    .replace(/<!--[\s\S]*?(?:-->|$)/g,"")
+    .normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+}
+
+function requireAutomaticEditorialBounds(proposed, previous) {
+  const next = splitFrontmatter(proposed);
+  if (/(?:^|[\s,])(?:noindex|none)(?=$|[\s,])/i.test(next.meta.get("robots") || "")) {
+    fail(409,"visibility_change","Automatic proposals cannot hide an article from search.");
+  }
+  if (!previous || isPlaceholder(previous) || /(?:^|\n)This is a starter template for the Indexmod article\b/i.test(previous)) {
+    if (!sourceSupportedArticle(next.body)) fail(409,"source_required","New articles and starter-template replacements require an in-text citation linked to an external public source.");
+    return;
+  }
+  const old = splitFrontmatter(format(previous));
+  for (const key of ["title","language","seo_title","image","credit","robots","draft","editorial_status"]) {
+    if (String(old.meta.get(key) || "") !== String(next.meta.get(key) || "")) {
+      fail(409,"protected_metadata","Automatic edits must preserve title, language, image, credit and visibility settings.");
+    }
+  }
+  const before = visibleWords(old.body);
+  const after = visibleWords(next.body);
+  const counts = new Map();
+  for (const word of before) counts.set(word,(counts.get(word) || 0)+1);
+  let kept=0;
+  for (const word of after) {
+    const n=counts.get(word) || 0;
+    if(n){ kept++;counts.set(word,n-1); }
+  }
+  const removed = before.length - kept;
+  const added = after.length - kept;
+  if (removed > Math.min(300,Math.max(2,Math.floor(before.length/4))) ||
+      added > Math.min(300,Math.max(45,Math.ceil(before.length/5))) ||
+      after.length < Math.ceil(before.length*0.70)) {
+    fail(409,"edit_too_large","Automatic publication allows a focused edit, not a rewrite. Reduce the change or use the manual editor.");
+  }
+}
+
 function convertProjection(p) {
   const {operation,slug,baseRevision,markdown,summary,attribution} = p;
   return {operation,slug,baseRevision,markdown,summary,attribution};
@@ -314,6 +402,17 @@ export async function reviewAgentProposal(req,env,{id,action,loadArticle,saveArt
     const claim = await bus(env,"/claim/" + id,{});
     if (!claim.ok) return claim;
     const {proposal:p} = await claim.json();
+    return await runClaimedPublication(env,id,p,{
+      loadArticle,saveArticle,publishAttribution:url.searchParams.get("publishAttribution") === "1"
+    });
+  } catch (error) {
+    if (error instanceof AgentProposalError) return errorResponse(error);
+    return await resolved(env,id,"needs_check",null,"canonical_save_unconfirmed");
+  }
+}
+
+async function runClaimedPublication(env,id,p,{loadArticle,saveArticle,publishAttribution=false,automatic=false}) {
+  try {
     const snap = await loadArticle(p.slug);
     if (p.operation === "create" ? snap !== null : (
       !snap || snap.slug !== p.slug || snap.storageSlug !== p.slug || !snap.etag ||
@@ -321,8 +420,9 @@ export async function reviewAgentProposal(req,env,{id,action,loadArticle,saveArt
     )) return await resolved(env,id,"conflict",null,"current_revision_changed");
     let markdown;
     try {
+      if (automatic) requireAutomaticEditorialBounds(p.markdown,snap?.markdown);
       markdown = preparePublishedAgentMarkdown(convertProjection(p),snap?.markdown,{
-        publishAttribution:url.searchParams.get("publishAttribution") === "1"
+        publishAttribution
       });
     } catch (error) {
       if (error instanceof AgentProposalError) return await resolved(env,id,"conflict",null,error.code);
@@ -354,7 +454,33 @@ function fullRow(row) {
   return { ...summaryRow(row), markdown:row.markdown };
 }
 function publicReceipt(row, duplicate = false) {
-  return response({proposal:{id:row.id,status:row.status,expiresAt:row.expires_at},duplicate},202);
+  return response({proposal:{id:row.id,status:row.status,expiresAt:row.expires_at,url:row.url ?? null,error:row.error ?? null},duplicate},202);
+}
+
+function automaticReceipt(row, duplicate) {
+  const {id,status,expiresAt,error,url} = row;
+  const published = status === "approved" && typeof url === "string" && url.startsWith("/") && !url.startsWith("//");
+  const articleUrl = published ? new URL(url,ORIGIN).href : null;
+  const editorialErrors = {
+    edit_too_large:"This edit is too large for automatic publication. Reduce it to one focused change or use the manual editor.",
+    protected_metadata:"Automatic edits must keep title, language, image, credit and visibility settings unchanged.",
+    visibility_change:"Automatic proposals cannot hide an article from search.",
+    source_required:"Add an in-text citation linked to an external public source before publishing this new or starter article.",
+    history_changed:"Keep the existing article history and creation date unchanged.",
+    no_change:"The proposal does not change the current article."
+  };
+  const messages = {
+    conflict:"This proposal was not published. Read the latest article and check the conflict before trying again.",
+    sync_needed:"The text was saved, but the live update could not be confirmed. Check the article before retrying.",
+    needs_check:"Publication could not be confirmed. Check the article before retrying.",
+    pending:"This is a previously queued proposal. No automatic publication was started.",
+    processing:"This proposal is already being processed. No second write was started.",
+    rejected:"This proposal was previously rejected and was not published."
+  };
+  return response({
+    proposal:{id,status,expiresAt:expiresAt ?? null,...(articleUrl ? {url:articleUrl} : {})},duplicate,published,
+    ...(error ? {error} : {}),...((editorialErrors[error] || messages[status]) ? {message:editorialErrors[error] || messages[status]} : {})
+  }, published ? 200 : ["conflict","rejected"].includes(status) ? 409 : 202);
 }
 
 export class AgentProposals {
@@ -383,18 +509,20 @@ export class AgentProposals {
       return response({proposals:rows.map(summaryRow)});
     }
     if (path === "/submit" && req.method === "POST") {
-      const {operation,slug,baseRevision,markdown,summary,attribution,digest} = await req.json();
-      const existing = this.first("SELECT id,status,expires_at FROM proposals WHERE slug=? AND digest=? AND expires_at>? LIMIT 1",slug,digest,now);
+      const {operation,slug,baseRevision,markdown,summary,attribution,digest,autoPublish} = await req.json();
+      const existing = this.first("SELECT id,status,expires_at,url,error FROM proposals WHERE slug=? AND digest=? AND expires_at>? LIMIT 1",slug,digest,now);
       if (existing) return publicReceipt(existing,true);
       if (this.count("SELECT count(*) AS count FROM proposals WHERE created_at>?",now-DAY) >= PROPOSAL_LIMITS.perDay ||
+          (autoPublish && this.count("SELECT count(*) AS count FROM proposals WHERE slug=? AND created_at>?",slug,now-DAY) >= PROPOSAL_LIMITS.autoPerSlugDay) ||
           this.count("SELECT count(*) AS count FROM proposals WHERE status IN ('pending','processing') AND expires_at>?",now) >= PROPOSAL_LIMITS.pending ||
           this.count("SELECT count(*) AS count FROM proposals WHERE slug=? AND status IN ('pending','processing') AND expires_at>?",slug,now) >= PROPOSAL_LIMITS.perSlug) {
         return errorResponse(new AgentProposalError(429,"queue_limit","The proposal queue limit was reached. Please try later."));
       }
       const id = crypto.randomUUID(), expires = now + DAY * PROPOSAL_LIMITS.pendingDays;
-      this.sql.exec("INSERT INTO proposals VALUES (?,?,?,?,?,?,?,?,?,?,'pending',NULL,NULL)",
-        id,operation,slug,baseRevision,markdown,summary,attribution ? JSON.stringify(attribution):null,digest,now,expires);
-      return publicReceipt({id,status:"pending",expires_at:expires});
+      const status = autoPublish ? "processing" : "pending";
+      this.sql.exec("INSERT INTO proposals VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)",
+        id,operation,slug,baseRevision,markdown,summary,attribution ? JSON.stringify(attribution):null,digest,now,expires,status);
+      return publicReceipt({id,status,expires_at:expires});
     }
     const match = path.match(/^\/(detail|claim|reject|resolve)\/([^/]+)$/);
     if (!match || !uuidPattern.test(match[2]) || (match[1] === "detail" ? req.method !== "GET" : req.method !== "POST")) {

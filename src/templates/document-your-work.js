@@ -1,8 +1,8 @@
 const brief = `Help me prepare a neutral English contribution to Indexmod (https://indexmod.press) about a specific work, exhibition, publication, collection, or project I have made or helped make. Ask me which one if I have not supplied it.
 
-Search Indexmod first using https://indexmod.press/api/agents/v1/search or the existing site. If the topic already has an article, propose a focused edit instead of a duplicate. Anchor the draft in verifiable public sources and attach their links to the facts they support. Prefer independent coverage when available; distinguish it from my own material. Do not invent details, include private information, or write a promotional biography. If sources are too thin, tell me what is missing.
+Search Indexmod first using https://indexmod.press/api/agents/v1/search or the existing site. If the topic already has an article, make one focused edit instead of creating a duplicate. Anchor the draft in verifiable public sources and attach their links to the facts they support. Prefer independent coverage when available; distinguish it from my own material. Do not invent details, include private information, or write a promotional biography. If sources are too thin, tell me what is missing.
 
-Show me the draft and sources first. With my explicit approval, you may submit a single proposal via the Agent API for maintainer review; submission does not publish an article. If we use the normal Indexmod editor instead, optionally append #assistant to the editor URL to mark the contribution as assistant-assisted. This is not a byline. Sign only if I explicitly provide and approve public display names.
+By sending this brief I am asking you to publish one verified contribution via the Agent API (publish: true). If the API confirms publication, show me the live link and a short summary. If you cannot verify the facts or your tools cannot publish, say what is missing and show a draft only. Do not add a public byline unless I separately and explicitly authorize it. When using the normal editor instead, optionally append #assistant to its URL to mark the contribution as assistant-assisted; this is not a byline.
 
 Agent API: https://indexmod.press/.well-known/indexmod-agent.json
 Open editorial tasks: https://indexmod.press/api/agents/v1/tasks
@@ -30,9 +30,9 @@ export default function documentYourWorkTemplate() {
 <article class="dyw">
   <p class="dyw-kicker">Indexmod / Open editorial desk</p>
   <h1>Document Your Work</h1>
-  <p id="dyw-intro">Have an exhibition, collection, publication, or project to document? Ask your assistant to help turn public sources into an encyclopedia entry, then review the draft yourself.</p>
+  <p id="dyw-intro">Have an exhibition, collection, publication, or project to document? Ask your assistant to write one sourced entry and send you the live link.</p>
   <p id="dyw-context" class="dyw-context" hidden>Article: <a id="dyw-article" target="_self"></a></p>
-  <p>Reading and finding tasks need no account. A submission through the Agent API goes to an editor for review. You can also use the existing Indexmod editor.</p>
+  <p>Copy the brief and send it to an assistant that can use the Agent Gateway. A valid contribution can go live without waiting for an editor. You can also use the Indexmod editor yourself.</p>
   <div id="dyw-guidance-wrap" hidden>
     <label class="dyw-label" for="dyw-guidance">What should the assistant focus on? (optional)</label>
     <textarea id="dyw-guidance" rows="2" maxlength="500" spellcheck="true" aria-describedby="dyw-guidance-help"></textarea>
@@ -86,8 +86,8 @@ export default function documentYourWorkTemplate() {
       task = [
         "Help me improve one Indexmod article: " + site + "/" + encoded,
         "Read the current article and its revision at " + site + "/api/agents/v1/articles/" + encoded + ". If the API does not expose it, read the public article itself; do not assume unavailable content.",
-        "Propose one focused, verifiable change: correct a factual claim, add a missing source or credit, or improve a short passage. Preserve the rest of the text and its language. Do not invent details, disclose private data, or create a duplicate.",
-        "Show me the proposed text and supporting public sources first. Submit a single proposal only after I explicitly approve it, and include the revision you read. If that revision is stale, show me the conflict before retrying. Proposals go to maintainer review; do not publish directly. Add an optional public signature only if I explicitly provide and approve it.",
+        "Make one focused, verifiable change: correct a fact, add a source or credit, or clarify a short passage. Preserve the rest of the text and its language. Do not guess the subject, invent details, disclose private data or create a duplicate.",
+        "By sending this task I am asking you to publish that one verified change via the Agent Gateway (publish: true). Include the revision you read and cite public sources. If publication is confirmed, give me the live link and say what changed. If publication is blocked or your tools cannot use the gateway, explain why; do not claim success. Do not include a public byline.",
         "Agent API and proposal format: " + site + "/.well-known/indexmod-agent.json",
         "Contribution guide: " + site + "/_contribute"
       ].join("\\n\\n");
@@ -106,7 +106,7 @@ export default function documentYourWorkTemplate() {
     activeSlug = next;
     heading.textContent = activeSlug ? "Delegate an article edit" : "Document Your Work";
     intro.textContent = activeSlug
-      ? "Copy the task into your assistant’s chat. Review the proposed change and its sources before approving it."
+      ? "Send the task to your assistant. If it can publish a verified edit, it will return the live article link."
       : defaultIntro;
     context.hidden = !activeSlug;
     if (activeSlug) {
@@ -143,7 +143,7 @@ export default function documentYourWorkTemplate() {
       }
       button.focus();
     }
-    status.textContent = "Brief copied. Paste it into your assistant’s chat.";
+    status.textContent = "Brief copied. Send it to your assistant to get the live link.";
     report("delegation_copied");
   });
 })();

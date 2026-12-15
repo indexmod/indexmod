@@ -16,7 +16,7 @@ const actions = isArticle ? `
   <textarea id="article-task" aria-label="Task for your assistant" rows="8" readonly>Help me improve this Indexmod encyclopedia article:
 https://indexmod.press/${encoded}
 
-Read the current article and suggest one small, verifiable correction or addition. Show me the exact proposed wording, where it belongs, and links to reliable public sources in this chat. If you cannot verify a useful change, say so. Do not publish or submit anything without my approval. If I ask you to submit it for review, the Indexmod Agent Gateway is documented at https://indexmod.press/.well-known/indexmod-agent.json.</textarea>
+Read the current article and its revision. Make one small correction or addition backed by reliable public sources, and preserve the rest. By sending this task I am asking you to publish that one change via the Indexmod Agent Gateway (publish: true): https://indexmod.press/.well-known/indexmod-agent.json. Do not include a public byline. If the gateway confirms publication, reply with Published, the live article link, and one sentence on what changed. If you cannot identify the subject, verify the facts or use the gateway, stop and tell me what is missing. Do not claim it is live unless publication is confirmed.</textarea>
 </details>
 <noscript><style>.article-task-copy{display:none}</style><p class="contribution-note"><a href="/document-your-work#article=${encoded}">Get a task for your assistant</a></p></noscript>
 <script>
@@ -37,7 +37,7 @@ Read the current article and suggest one small, verifiable correction or additio
       return;
     }
     fallback.hidden = true;
-    status.textContent = "Task copied. Paste it into your assistant’s chat to see a suggested edit.";
+    status.textContent = "Task copied. Send it to your assistant to publish one verified edit and get the live link.";
     window.IndexmodAgentGateway?.record("delegation_copied");
   });
 })();

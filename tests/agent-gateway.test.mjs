@@ -115,9 +115,9 @@ test("opt-in gateway visits use returned signed token and store aggregate catego
   } finally {Date.now=originalNow;db.close();}
 });
 
-test("production entry points end to end: create+edit only after authorized review, then conflict leaves later edit intact",async()=>{
+test("production endpoints publish authorized submissions, preserve history, and leave old queued proposals untouched",async()=>{
   const {env}=await publicFixture();
-  const {AgentProposals}=await import("../src/agent-proposals.js");
+  const {AgentProposals,enqueueAgentProposal}=await import("../src/agent-proposals.js");
   const {DatabaseSync}=await import("node:sqlite");
   const db=new DatabaseSync(":memory:");
   const queue=new AgentProposals({storage:{sql:{exec(sql,...params){const q=db.prepare(sql);if(q.columns().length)return {toArray:()=>q.all(...params)}; q.run(...params); return {toArray:()=>[]};}}}});
@@ -130,6 +130,7 @@ test("production entry points end to end: create+edit only after authorized revi
     return f ? {...f,etag:await articleRevision(files.get(key))} : null;
   };
   env.PAGES.put=async(key,value,options)=>{
+    if (key==="partial.html") throw new Error("Cannot write derived cache");
     const condition=options?.onlyIf;
     if (condition instanceof Headers&&condition.get("If-None-Match")==="*"&&files.has(key)) return null;
     if (condition?.etagMatches&&(!files.has(key)||await articleRevision(files.get(key))!==condition.etagMatches)) return null;
@@ -138,39 +139,100 @@ test("production entry points end to end: create+edit only after authorized revi
     return {etag:await articleRevision(value)};
   };
   const submit=proposal=>call(prefix+"/proposals",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(proposal)},env);
-  const credentials="Basic "+btoa("admin:"+env.ADMIN_PASSWORD);
-  const approve=(id,credit=false,other={})=>call("/_admin/agent-proposals/"+id+"/approve"+(credit?"?publishAttribution=1":""),{
-    method:"POST",headers:{Origin:origin,Authorization:credentials,...other}
-  },env);
+  const rpc=proposal=>call("/mcp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"submit_proposal",arguments:proposal}
+  })},env);
+  const cred={Authorization:"Basic "+btoa("admin:"+env.ADMIN_PASSWORD)};
+  const article=(name)=>md(name,"An original paragraph with public source [1](#citation-1).\n\n## Citations\n\n<a id=\"citation-1\"></a>\n\n[Primary reference](https://example.org/research)");
+  const create=(slug)=>({operation:"create",slug,markdown:article(slug),summary:"Create source-based article"});
   const name="gateway-new-topic";
-  const articleText=md(name,"An original paragraph with public source [1](#citation-1).\n\n## Citations\n\n<a id=\"citation-1\"></a>\n\n[Primary reference](https://example.org/research)");
   try {
-    const submitted=await submit({operation:"create",slug:name,markdown:articleText,summary:"Create source-based article",attribution:{assistant:"Editorial assistant",onBehalfOf:"Approved Name"}});
-    assert.equal(submitted.status,202);
-    const queued=await submitted.json();
+    const pinned=await submit({...create("hezi-ma"),publish:true});
+    assert.equal(pinned.status,409);
+    assert.equal((await pinned.json()).error,"editorially_pinned");
+    assert.equal(files.has("hezi-ma.md"),false);
+    const unsourced=await submit({...create("unsourced"),markdown:md("unsourced","An uncited opening paragraph."),publish:true});
+    assert.equal(unsourced.status,409);
+    assert.equal((await unsourced.json()).error,"source_required");
+    assert.equal(files.has("unsourced.md"),false);
+    const stuff=Array.from({length:220},(_,i)=>"fact"+i).join(" ");
+    const long=md("gateway-article",stuff);
+    await put("gateway-article.md",long);
+    const big={operation:"edit",slug:"gateway-article",baseRevision:await articleRevision(long),publish:true,
+      markdown:md("gateway-article","Only a tiny replacement."),summary:"Remove old article content"};
+    const rejected=await submit(big);
+    assert.equal(rejected.status,409);
+    assert.equal((await rejected.json()).error,"edit_too_large");
+    assert.equal(files.get("gateway-article.md"),long);
+    const retitle=await submit({...big,markdown:long.replace("Test article","A different title"),summary:"Change the subject"});
+    assert.equal(retitle.status,409);
+    assert.equal((await retitle.json()).error,"protected_metadata");
+    assert.equal(files.get("gateway-article.md"),long);
+    const initialStub=md("stub-example","This is a starter template for the Indexmod article **Stub example**.");
+    await put("stub-example.md",initialStub);
+    const stubEdit=await submit({operation:"edit",slug:"stub-example",baseRevision:await articleRevision(initialStub),
+      markdown:article("stub-example"),summary:"Establish opening facts",publish:true});
+    assert.equal(stubEdit.status,200,await stubEdit.clone().text());
+    assert.match(files.get("stub-example.md"),/An original paragraph/);
+    const old=create("legacy-queued");
+    const queued=(await (await enqueueAgentProposal(env,old)).json()).proposal;
+    const dupOld=await submit({...old,publish:true});
+    assert.equal(dupOld.status,202);
+    const oldReceipt=await dupOld.json();
+    assert.equal(oldReceipt.proposal.id,queued.id);
+    assert.equal(oldReceipt.proposal.status,"pending");
+    assert.equal(oldReceipt.published,false);
+    assert.equal(files.has(old.slug+".md"),false);
+    const unauthorized=await submit(create(name));
+    assert.equal(unauthorized.status,400);
+    assert.equal((await unauthorized.json()).error,"publication_intent_required");
     assert.equal(files.has(name+".md"),false);
-    assert.equal((await approve(queued.proposal.id,false,{Origin:"https://other.invalid"})).status,403);
-    const preReview=await call("/_admin/agent-proposals/"+queued.proposal.id,{headers:{Authorization:credentials}},env);
-    assert.match((await preReview.json()).proposal.markdown,/original paragraph/);
-    const published=await approve(queued.proposal.id,true);
+    const payload={...create(name),publish:true,attribution:{assistant:"Editorial assistant",onBehalfOf:"Private Name"}};
+    const published=await submit(payload);
     assert.equal(published.status,200,await published.clone().text());
-    assert.match(files.get(name+".md"),/## Updates Review[\s\S]*Approved Name/);
-    assert.match(files.get(name+".html"),/Test article/);
+    const receipt=await published.json();
+    assert.equal(receipt.published,true);
+    assert.equal(receipt.proposal.url,origin+"/"+name);
+    assert.equal(receipt.proposal.status,"approved");
+    assert.doesNotMatch(JSON.stringify(receipt),/Private Name|Editorial assistant|original paragraph/);
     const first=files.get(name+".md");
+    assert.match(first,/## Updates Review/);
+    assert.doesNotMatch(first,/Private Name/);
+    assert.match(await (await call("/"+name,{},env)).text(),/An original paragraph/);
+    const repeat=await (await submit(payload)).json();
+    assert.equal(repeat.duplicate,true);
+    assert.equal(repeat.proposal.id,receipt.proposal.id);
+    assert.equal(files.get(name+".md"),first);
     const edit = first.replace("An original paragraph","An independently verified paragraph");
     const base=await articleRevision(first);
-    const pending=await submit({operation:"edit",slug:name,baseRevision:base,markdown:edit,summary:"Verify the first paragraph"});
-    assert.equal(pending.status,202,await pending.clone().text());
-    const editId=(await pending.json()).proposal.id;
-    const changed=await approve(editId);
-    assert.equal(changed.status,200,await changed.clone().text());
-    assert.match(files.get(name+".md"),/Independently|independently verified/);
+    const alteration={operation:"edit",slug:name,baseRevision:base,markdown:edit,summary:"Verify the first paragraph",publish:true,publishAttribution:true,attribution:{assistant:"Indexmod test writer",onBehalfOf:"Approved Name"}};
+    const changed=(await (await rpc(alteration)).json()).result;
+    assert.equal(changed.isError,false,JSON.stringify(changed));
+    assert.equal(changed.structuredContent.published,true);
+    assert.equal(changed.structuredContent.proposal.url,origin+"/"+name);
+    const editId=changed.structuredContent.proposal.id;
+    assert.match(await (await call("/"+name,{},env)).text(),/independently verified/);
+    assert.match(files.get(name+".md"),/Create source.*based article[\s\S]*Verify the first paragraph.*Approved Name/);
     assert.equal(JSON.parse(files.get("_agent-private/revisions/"+editId+".json")).markdown,first);
-    assert.match(files.get(name+".md"),/Create source.*based article[\s\S]*Verify the first paragraph/);
+    assert.equal((await call("/_admin/agent-proposals/"+editId,{},env)).status,401);
+    const detail=await (await call("/_admin/agent-proposals/"+editId,{headers:cred},env)).json();
+    assert.equal(detail.proposal.status,"approved");
     const newer=files.get(name+".md");
-    const stale=await submit({operation:"edit",slug:name,baseRevision:base,markdown:edit.replace("independently","further"),summary:"A stale edit"});
-    assert.equal(stale.status,202);
-    assert.equal((await approve((await stale.json()).proposal.id)).status,409);
+    const stale=await submit({...alteration,markdown:edit.replace("independently","further")});
+    assert.equal(stale.status,409);
+    const staleReceipt=await stale.json();
+    assert.equal(staleReceipt.published,false);
+    assert.equal(staleReceipt.proposal.url,undefined);
     assert.equal(files.get(name+".md"),newer);
+    // Per-target bounds still apply after prior submissions have resolved.
+    const capped=await submit({...alteration,baseRevision:await articleRevision(newer),markdown:newer.replace("An independently","A carefully")});
+    assert.equal(capped.status,429);
+    const partial=await submit({...create("partial"),publish:true});
+    assert.equal(partial.status,202);
+    const partialReceipt=await partial.json();
+    assert.equal(partialReceipt.proposal.status,"sync_needed");
+    assert.equal(partialReceipt.published,false);
+    assert.equal(partialReceipt.proposal.url,undefined);
+    assert.ok(files.has("partial.md"));
   } finally {db.close();}
 });

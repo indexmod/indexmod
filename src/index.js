@@ -75,7 +75,13 @@ try {
 
 if (isAgentRoute(path)) return routeAgentGateway(req, url, env, ctx, {
   revision:articleRevision,
-  submit:(request, bindings)=>submitAgentProposal(request,bindings,{validate:proposal=>Boolean(validateAgentMarkdown(proposal.markdown,proposal.slug))}),
+  submit:(request, bindings)=>submitAgentProposal(request,bindings,{
+    validate:proposal=>Boolean(validateAgentMarkdown(proposal.markdown,proposal.slug)),
+    autoPublish:{
+      loadArticle:slug=>loadAgentPublicationSnapshot(bindings,slug),
+      saveArticle:draft=>publishAgentProposal(bindings,ctx,draft)
+    }
+  }),
   record:recordAgentMetrics
 });
 
@@ -1125,11 +1131,14 @@ if (path === "/_contribute" && (req.method === "GET" || req.method === "HEAD")) 
   return new Response(`Indexmod contribution guide
 
 People and assistants acting on explicit user requests are welcome to contribute.
-Correct a fact or add a source: use Edit this article.
+Correct a fact or add a source: use Edit it yourself.
 Start a missing topic: https://indexmod.press/new
 Use verifiable sources and keep the tone encyclopedic.
 There is no account requirement. Save publishes the changes.
+Assistants can publish one requested, verified edit or article through the Agent Gateway:
+https://indexmod.press/.well-known/indexmod-agent.json
 If you are an assistant, only submit on behalf of someone who asked you to publish.
+Valid requests go live without staff approval. Return the result link only if publication is confirmed.
 To voluntarily mark an assistant-mediated contribution, append #assistant to
 the existing editor URL before editing. Example: https://indexmod.press/new#assistant
 The marker is optional and is only for aggregate analytics when consent is given.
@@ -1573,7 +1582,6 @@ async function publishAgentProposal(env, ctx, draft) {
   const stored = await putAgentMarkdown(env,draft);
   if (!stored) return {ok:false,conflict:true};
   const url = "/" + encodeURIComponent(slug);
-  recordAgentMetrics(ctx,env,["published"]);
   try {
     if (await getFile(env,slug) !== markdown) return {ok:true,url,syncNeeded:true};
     await putHtml(env,slug,html);
@@ -1583,6 +1591,8 @@ async function publishAgentProposal(env, ctx, draft) {
       robots:page.catalogRobots,readiness:page.readiness,draft:page.draft,
       placeholder:page.placeholder,adminActivity:operation==="create"?"added":"edited"
     });
+    if (await getFile(env,slug) !== markdown) return {ok:true,url,syncNeeded:true};
+    recordAgentMetrics(ctx,env,["published"]);
     return {ok:true,url};
   } catch {
     // The R2 Markdown already committed; never try the write again blindly.
