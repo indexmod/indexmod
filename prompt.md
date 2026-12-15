@@ -30,6 +30,7 @@ credit:
 ---
 
 - For people, always rewrite title as "Last Name, First Name" or the natural equivalent for the article language. Example: "Alexander McQueen" becomes "McQueen, Alexander".
+- Use standard editorial capitalization in article titles, section headings, topic labels, and internal link text. Do not copy all-capitals branding into those labels unless the name is a genuine acronym or initialism. At the first mention in prose, give the verified official stylization in parentheses: Nomin (styled NOMIN). Keep existing slugs and link destinations unchanged, and preserve the original spelling in direct quotations and source titles.
 - Set exactly one primary category for every new or substantively revised article. Use one lowercase value: fashion, artists, institutions, or other. Do not write a list, translate the value, or invent a new one.
 - Classify the main subject: fashion for designers, labels, fashion events, and clothing or textile topics; artists for individual visual artists and art collectives not primarily covered as fashion; institutions for museums, galleries, archives, schools, and comparable cultural organizations. Use other when none fits.
 - Preserve an existing valid category unless it misclassifies the subject; add it when missing during a revision. The category belongs in frontmatter only. Adding or correcting it alone does not change the updated date.
