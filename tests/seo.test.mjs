@@ -46,9 +46,9 @@ test("public templates have one absolute query-free canonical and article edit a
     assert.deepEqual(canonicals, ["https://indexmod.press"+encodeURI(path)]);
     assert.match(response.headers.get("Cache-Control"),/s-maxage=3600/);
     assert.doesNotMatch(html, /href="\/(?:home(?:"|\/)|index(?:"|\/)|new-page(?:"|\/))/);
-    if (path === "/sample") assert.match(html, /href="\/edit\/sample"[^>]*>\s*Edit this article\s*<\/a>/);
-    if (path === "/тема") assert.match(html, /href="\/edit\/%D1%82%D0%B5%D0%BC%D0%B0"[^>]*>\s*Edit this article\s*<\/a>/);
-    if (path === "/legal") assert.match(html, /href="\/edit\/legal"[^>]*>\s*Edit this article\s*<\/a>/);
+    if (path === "/sample") assert.match(html, /href="\/edit\/sample"[^>]*>\s*Edit it yourself\s*<\/a>/);
+    if (path === "/тема") assert.match(html, /href="\/edit\/%D1%82%D0%B5%D0%BC%D0%B0"[^>]*>\s*Edit it yourself\s*<\/a>/);
+    if (path === "/legal") assert.match(html, /href="\/edit\/legal"[^>]*>\s*Edit it yourself\s*<\/a>/);
     if (path !== "/" && path !== "/legal") {
       const articleURL = `https://indexmod.press${encodeURI(path)}`;
       assert.match(html, new RegExp(`<div class="site-brand">[\\s\\S]*?<a class="map-dot" href="https://map\\.indexmod\\.press/\\?add=${encodeURIComponent(articleURL)}"[^>]*aria-label="Map — add this article"`));
@@ -64,7 +64,11 @@ test("public templates have one absolute query-free canonical and article edit a
       assert.match(html, /An independent encyclopedia anyone can edit\. No account needed\./);
       assert.doesNotMatch(html, /Anyone can add or edit an article/);
     }
-    if (path === "/sample") assert.match(html, /data-map-contribution hidden/);
+    if (path === "/sample") {
+      assert.equal((html.match(/data-contribution-edit href=/g) || []).length, 1);
+      assert.match(html, /<\/h1>[\s\S]*?<a[^>]*>Edit it yourself<\/a>/);
+      assert.match(html, /rel="service-desc" href="\/.well-known\/indexmod-agent.json"/);
+    }
     if (path === "/") assert.doesNotMatch(html, /href="\/(?:empty|blank|hidden|draft|missing)/);
   }
 });
@@ -413,26 +417,22 @@ test("the homepage and article footers link to On Air and Mod Chat", async () =>
 
 import vm from "node:vm";
 
-test("Map hint is contextual; contribution analytics respects consent and excludes draft text", async () => {
+test("Map attribution is preserved on the single edit action; contribution analytics respects consent and excludes draft text", async () => {
   const env = fixtureEnv();
   const run = async (path, hash, consent) => {
     const html = await (await request("https://indexmod.press"+path,env)).text();
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     const action = {href:"/edit/sample",getAttribute(){ return this.href; },setAttribute(_,v){this.href=v;}};
-    const inline = {...action};
-    const hint = {hidden:true,querySelector:()=>inline};
     const editor = path === "/new" || path.startsWith("/edit/") ? {dataset:{contributionEditor:path === "/new"?"new":"edit"}} : null;
     const window = {location:{pathname:path,hash,origin:"https://indexmod.press"},localStorage:{getItem:()=>consent}};
-    const document = {getElementById:()=>null, querySelector:s=>({"[data-map-contribution]":hint,"[data-contribution-edit]":action,"[data-contribution-editor]":editor})[s],createElement:()=>({}),head:{appendChild(){}}};
+    const document = {getElementById:()=>null, querySelector:s=>({"[data-contribution-edit]":action,"[data-contribution-editor]":editor})[s],createElement:()=>({}),head:{appendChild(){}}};
     vm.runInNewContext(scripts.at(-1)[1],{window,document,URL});
-    return {window,hint,action,inline};
+    return {window,action};
   };
   const article = await run("/sample","#from-map","rejected");
-  assert.equal(article.hint.hidden,false);
   assert.equal(article.action.href,"/edit/sample#from-map");
-  assert.equal(article.inline.href,article.action.href);
   assert.equal(article.window.gtag,undefined);
-  assert.equal((await run("/sample","","accepted")).hint.hidden,true);
+  assert.equal((await run("/sample","","accepted")).action.href,"/edit/sample");
   const rejected = await run("/edit/sample","#from-map","rejected");
   rejected.window.IndexmodContribution.saved("/sample");
   assert.equal(rejected.window.dataLayer,undefined);
@@ -508,7 +508,8 @@ test("editor and article actions use the shared contribution design", async () =
   }
   assert.match(home, /<a class="contribution-action" href="\/new">New article<\/a>/);
   assert.match(article, /<a class="contribution-action" data-contribution-edit/);
-  assert.match(article, /<p class="contribution-note" data-map-contribution hidden>.*<a data-map-edit/);
+  assert.match(article, /class="contribution-action article-task-copy"/);
+  assert.doesNotMatch(article, /data-map-edit|>Agent API</);
   assert.match(edit, /class="contribution-note" data-contribution-editor="edit".*<a href="\/_contribute"/);
   assert.match(campaign, /class="contribution-action"[^>]+href="\/new"/);
   assert.match(edit, /\.contribution-note, \.contribution-action \{[^}]*monospace/);
