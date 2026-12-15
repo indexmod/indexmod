@@ -25,18 +25,32 @@ export default function adminAgentGateway(records) {
 .agent-entry button{margin-right:.5rem}.agent-entry label{display:block;margin:.5rem 0}
 </style>
 <h1>Шлюз ассистентов</h1>
-<p>Новые правки публикуются автоматически после проверок. Здесь видны опубликованные правки, ошибки и старые предложения на проверке. Удалять и переименовывать статьи ассистенты не могут.</p>
+<p>Правки, прошедшие проверки, публикуются сразу. Здесь отдельно видны опубликованные, отправленные на проверку и не завершённые правки. Удалять и переименовывать статьи ассистенты не могут.</p>
 <h2>Журнал правок ассистентов</h2>
 <p id="agent-review-status" role="status">Загружаем журнал…</p>
-<div id="agent-review-list"></div>
+<section aria-labelledby="agent-sandbox-title"><h3 id="agent-sandbox-title">На проверке</h3><div id="agent-review-sandbox"></div></section>
+<section aria-labelledby="agent-published-title"><h3 id="agent-published-title">Опубликовано</h3><div id="agent-review-published"></div></section>
+<section aria-labelledby="agent-other-title"><h3 id="agent-other-title">Не завершено или отклонено</h3><div id="agent-review-other"></div></section>
 <h2>Активность шлюза</h2>
 <p>Запросы к API и MCP, а не уникальные пользователи. Повторный визит виден только если клиент включил учёт и вернул отметку визита. Дни по UTC, сегодня ещё не закрыт.</p>
 <div class="agent-overflow">${metricsTable(records)}</div>
 <script>
 (() => {
-  const box = document.getElementById("agent-review-list");
+  const boxes = {
+    sandbox:document.getElementById("agent-review-sandbox"),
+    published:document.getElementById("agent-review-published"),
+    other:document.getElementById("agent-review-other")
+  };
   const status = document.getElementById("agent-review-status");
-  const state = {pending:"Ожидает решения",processing:"Обрабатывается",approved:"Опубликовано",rejected:"Отклонено",conflict:"Статья изменилась: нужно новое предложение",sync_needed:"Текст сохранён; требуется обновить индекс",needs_check:"Проверьте статью перед повторной попыткой"};
+  const state = {sandbox:"На проверке",pending:"Ожидает решения",processing:"Обрабатывается",approved:"Опубликовано",rejected:"Отклонено",conflict:"Статья изменилась: нужно новое предложение",sync_needed:"Текст сохранён; требуется обновить индекс",needs_check:"Проверьте статью перед повторной попыткой"};
+  const reason = {
+    edit_too_large:"Правка затрагивает слишком много текста для автоматической публикации.",
+    protected_metadata:"Правка меняет заголовок, изображение, язык или другие защищённые поля.",
+    current_revision_changed:"Статья изменилась после подготовки правки. Нужна новая версия.",
+    derived_sync_needed:"Текст сохранён, но обновление сайта не подтверждено.",
+    source_required:"Не хватает ссылки на источник.",
+    history_changed:"Предложение не сохраняет предыдущую историю."
+  };
   const route = "/_admin/agent-proposals";
   function add(tag, txt, parent) {
     const n=document.createElement(tag); n.textContent=txt; parent.appendChild(n); return n;
@@ -50,12 +64,14 @@ export default function adminAgentGateway(records) {
   async function show(){
     try{
       const data=await get(route);
-      box.replaceChildren();
+      for(const box of Object.values(boxes)) box.replaceChildren();
       const items=Array.isArray(data.proposals)?data.proposals:[];
       status.textContent=items.length?"Всего записей: "+items.length:"Записей пока нет.";
       for(const row of items){
         const id=typeof row?.id==="string"?row.id:"";
         if(!/^[a-zA-Z0-9_-]{10,100}$/.test(id))continue;
+        const awaiting = ["sandbox","pending"].includes(row.status);
+        const box = awaiting ? boxes.sandbox : row.status==="approved" ? boxes.published : boxes.other;
         const el=add("details","",box); el.className="agent-entry";
         add("summary",(row.operation==="create"?"Новая статья: ":"Правка: ")+row.slug+" · "+(state[row.status]||"Неизвестный статус"),el);
         const area=add("div","",el);
@@ -64,13 +80,14 @@ export default function adminAgentGateway(records) {
           try{
             const {proposal:p}=await get(route+"/"+encodeURIComponent(id));
             if(!p)throw new Error("Предложение не найдено.");
+            if(p.error) add("p",reason[p.error]||"Проверка не завершена. Код: "+p.error,area);
             add("p",p.summary||"Описание не указано.",area);
             if(p.operation==="edit"||p.status==="approved") {
               const article=add("a",p.status==="approved"?"Открыть опубликованную статью":"Открыть текущую статью",area);
               article.href="/"+encodeURIComponent(p.slug);
             }
             add("pre",p.markdown||"",area);
-            if(p.status!=="pending")return;
+            if(!["sandbox","pending"].includes(p.status))return;
             let credit;
             if(p.attribution&&(p.attribution.assistant||p.attribution.onBehalfOf)){
               const label=add("label","",area);
@@ -93,6 +110,7 @@ export default function adminAgentGateway(records) {
           }catch(e){status.textContent=e.message;}
         });
       }
+      for(const box of Object.values(boxes)) if(!box.childElementCount) add("p","Пока пусто.",box);
     }catch(e){status.textContent=e.message;}
   }
   show();

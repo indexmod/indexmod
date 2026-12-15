@@ -173,14 +173,51 @@ test("production endpoints publish authorized submissions, preserve history, and
     await put("gateway-article.md",long);
     const big={operation:"edit",slug:"gateway-article",baseRevision:await articleRevision(long),publish:true,
       markdown:md("gateway-article","Only a tiny replacement."),summary:"Remove old article content"};
-    const rejected=await submit(big);
-    assert.equal(rejected.status,409);
-    assert.equal((await rejected.json()).error,"edit_too_large");
+    const held=await submit(big);
+    assert.equal(held.status,202);
+    const heldResult=await held.json();
+    assert.equal(heldResult.error,"edit_too_large");
+    assert.equal(heldResult.proposal.status,"sandbox");
+    assert.equal(heldResult.published,false);
+    assert.equal(heldResult.proposal.url,undefined);
     assert.equal(files.get("gateway-article.md"),long);
-    const retitle=await submit({...big,markdown:long.replace("Test article","A different title"),summary:"Change the subject"});
-    assert.equal(retitle.status,409);
-    assert.equal((await retitle.json()).error,"protected_metadata");
+    const repeatHeld=await (await submit(big)).json();
+    assert.equal(repeatHeld.duplicate,true);
+    assert.equal(repeatHeld.proposal.id,heldResult.proposal.id);
+    assert.equal(repeatHeld.proposal.status,"sandbox");
     assert.equal(files.get("gateway-article.md"),long);
+    const retitle=await submit({...big,markdown:long.replace("Test article","A different title"),summary:"Clarify the official title",
+      attribution:{onBehalfOf:"Name not cleared for publication",scope:"revision"}});
+    assert.equal(retitle.status,202);
+    const titleResult=await retitle.json();
+    assert.equal(titleResult.error,"protected_metadata");
+    assert.equal(titleResult.proposal.status,"sandbox");
+    assert.equal(files.get("gateway-article.md"),long);
+    const reviewPath="/_admin/agent-proposals/";
+    const requestDecision=(id,action,auth=cred)=>call(reviewPath+id+"/"+action,{
+      method:"POST",headers:{...auth,Origin:origin,"X-Indexmod-Review":"1"}
+    },env);
+    assert.equal((await requestDecision(titleResult.proposal.id,"approve",{})).status,401);
+    const listing=await (await call("/_admin/agent-proposals",{headers:cred},env)).json();
+    assert.equal(listing.proposals.filter(p=>p.status==="sandbox").length,2);
+    assert.equal(listing.proposals.find(p=>p.slug==="unsourced").status,"conflict");
+    const titleDetail=await (await call(reviewPath+titleResult.proposal.id,{headers:cred},env)).json();
+    assert.equal(titleDetail.proposal.attribution,null);
+    assert.match(titleDetail.proposal.markdown,/A different title/);
+    const approved=await requestDecision(titleResult.proposal.id,"approve");
+    assert.equal(approved.status,200,await approved.clone().text());
+    assert.match(files.get("gateway-article.md"),/A different title/);
+    const latest=files.get("gateway-article.md");
+    const staleApproval=await requestDecision(heldResult.proposal.id,"approve");
+    assert.equal(staleApproval.status,409);
+    assert.equal((await staleApproval.json()).proposal.error,"current_revision_changed");
+    assert.equal(files.get("gateway-article.md"),latest);
+    const unsafe=await submit({...create("unsafe"),markdown:md("unsafe","A raw element <img src=x onerror=alert(1)>"),publish:true});
+    assert.equal(unsafe.status,400);
+    assert.equal((await unsafe.json()).error,"unsafe_markdown");
+    assert.equal(files.has("unsafe.md"),false);
+    const retained=await (await call("/_admin/agent-proposals",{headers:cred},env)).json();
+    assert.ok(!retained.proposals.some(p=>p.slug==="unsafe"));
     // A homepage-pinned starter invites editing; it must not block sourced publication.
     const initialStub=md("hezi-ma","This is a starter template for the Indexmod article **Hezi Ma**.");
     const entries=JSON.parse(files.get(catalogue));

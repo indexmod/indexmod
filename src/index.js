@@ -42,6 +42,7 @@ import documentYourWorkTemplate from "./templates/document-your-work.js";
 import adminPanelTemplate from "./templates/admin-panel.js";
 import adminTrafficTemplate from "./templates/admin-traffic.js";
 import adminAgentGateway from "./templates/admin-agent-gateway.js";
+import agentSubmitTemplate from "./templates/agent-submit.js";
 import { isAgentRoute, routeAgentGateway } from "./agent-gateway.js";
 import { validateAgentMarkdown, loadAgentPublicationSnapshot } from "./agent-publication.js";
 import { collectAgentMetrics, readAgentMetrics } from "./agent-metrics.js";
@@ -1138,12 +1139,18 @@ There is no account requirement. Save publishes the changes.
 Assistants can publish one requested, verified edit or article through the Agent Gateway:
 https://indexmod.press/.well-known/indexmod-agent.json
 If you are an assistant, only submit on behalf of someone who asked you to publish.
-Valid requests go live without staff approval. Return the result link only if publication is confirmed.
+Requests that pass automatic checks go live without staff approval. Safe exceptions go to the approval sandbox. Return the result link only if publication is confirmed.
+If your assistant cannot submit directly, use the browser form: https://indexmod.press/_agent-submit
 To voluntarily mark an assistant-mediated contribution, append #assistant to
 the existing editor URL before editing. Example: https://indexmod.press/new#assistant
 The marker is optional and is only for aggregate analytics when consent is given.
 It never changes publication permissions. Do not include names in the marker.
 `, {headers:{"Content-Type":"text/plain; charset=utf-8"}});
+}
+
+if (path === "/_agent-submit" && (req.method === "GET" || req.method === "HEAD")) {
+  const page = renderPage(agentSubmitTemplate(),"",buildMeta({title:"Submit an assistant draft",language:"en",robots:"noindex,nofollow",url:"https://indexmod.press/_agent-submit"}));
+  return req.method === "HEAD" ? new Response(null,page) : page;
 }
 
 if (path === "/document-your-work" && (req.method === "GET" || req.method === "HEAD")) {

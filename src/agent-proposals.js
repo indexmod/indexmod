@@ -12,7 +12,9 @@ const headers = { "Cache-Control":"no-store", "X-Robots-Tag":"noindex", "X-Conte
 const encoder = new TextEncoder();
 const format = body => typeof body === "string" ? body.replace(/\r\n?/g, "\n").trim() : body;
 const reviewHeading = /^##[ \t]+Updates Review[ \t]*$/gim;
-const statuses = new Set(["approved","conflict","needs_check","sync_needed"]);
+const statuses = new Set(["approved","conflict","needs_check","sync_needed","sandbox"]);
+const sandboxReasons = new Set(["protected_metadata","edit_too_large"]);
+const reviewable = status => status === "pending" || status === "sandbox";
 const plain = /^[^\u0000-\u001f\u007f<>]+$/u;
 
 export class AgentProposalError extends Error {
@@ -199,6 +201,8 @@ export async function enqueueAgentProposal(env, input, { validate, autoPublish }
       input = proposal;
     }
     const validated = validateAgentProposal(input);
+    // New submissions without permission for a public credit must not offer that credit for later approval.
+    if (autoPublish && !publishAttribution) validated.attribution = null;
     if (typeof validate === "function") {
       const result = await validate(validated);
       if (result === false || result?.ok === false) fail(400,"canonical_content_invalid","The article did not pass publication validation.");
@@ -212,7 +216,7 @@ export async function enqueueAgentProposal(env, input, { validate, autoPublish }
     if (receipt.duplicate) return automaticReceipt(receipt.proposal,true);
     const id = receipt.proposal.id;
     const outcome = await runClaimedPublication(env,id,validated,{
-      ...autoPublish, publishAttribution, automatic:true
+      ...autoPublish, publishAttribution, automatic:true, validatePrepared:validate
     });
     const data = await outcome.json();
     return automaticReceipt(data.proposal ?? {id,status:"needs_check",error:data.error},false);
@@ -359,7 +363,7 @@ function visibleWords(body) {
     .normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 }
 
-function requireAutomaticEditorialBounds(proposed, previous) {
+function requireEditorialBasics(proposed, previous) {
   const next = splitFrontmatter(proposed);
   if (/(?:^|[\s,])(?:noindex|none)(?=$|[\s,])/i.test(next.meta.get("robots") || "")) {
     fail(409,"visibility_change","Automatic proposals cannot hide an article from search.");
@@ -368,6 +372,11 @@ function requireAutomaticEditorialBounds(proposed, previous) {
     if (!sourceSupportedArticle(next.body)) fail(409,"source_required","New articles and starter-template replacements require an in-text citation linked to an external public source.");
     return;
   }
+}
+
+function requireAutomaticEditorialBounds(proposed, previous) {
+  if (!previous || isStarterArticle(previous)) return;
+  const next = splitFrontmatter(proposed);
   const old = splitFrontmatter(format(previous));
   for (const key of ["title","language","seo_title","image","credit","robots","draft","editorial_status"]) {
     if (String(old.meta.get(key) || "") !== String(next.meta.get(key) || "")) {
@@ -404,7 +413,7 @@ async function resolved(env,id,status,url,error) {
     const outcome = await resolve(env,id,status,url,error);
     if (!outcome.ok) return response({error:"review_state_uncertain",message:"The review result could not be recorded. Check the article and queue."},202);
     const data = await outcome.json();
-    return response(data, status === "conflict" ? 409 : ["sync_needed","needs_check"].includes(status) ? 202 : 200);
+    return response(data, status === "conflict" ? 409 : ["sandbox","sync_needed","needs_check"].includes(status) ? 202 : 200);
   } catch {
     return response({error:"review_state_uncertain",message:"The review result could not be recorded. Check the article and queue."},202);
   }
@@ -426,9 +435,9 @@ export async function reviewAgentProposal(req,env,{id,action,loadArticle,saveArt
     if (action === "reject") return await bus(env,"/reject/" + id,{});
     const claim = await bus(env,"/claim/" + id,{});
     if (!claim.ok) return claim;
-    const {proposal:p} = await claim.json();
+    const {proposal:p,fromSandbox} = await claim.json();
     return await runClaimedPublication(env,id,p,{
-      loadArticle,saveArticle,publishAttribution:url.searchParams.get("publishAttribution") === "1"
+      loadArticle,saveArticle,fromSandbox,publishAttribution:url.searchParams.get("publishAttribution") === "1"
     });
   } catch (error) {
     if (error instanceof AgentProposalError) return errorResponse(error);
@@ -436,7 +445,7 @@ export async function reviewAgentProposal(req,env,{id,action,loadArticle,saveArt
   }
 }
 
-async function runClaimedPublication(env,id,p,{loadArticle,saveArticle,publishAttribution=false,automatic=false}) {
+async function runClaimedPublication(env,id,p,{loadArticle,saveArticle,publishAttribution=false,automatic=false,fromSandbox=false,validatePrepared}) {
   try {
     const snap = await loadArticle(p.slug);
     if (p.operation === "create" ? snap !== null : (
@@ -445,12 +454,20 @@ async function runClaimedPublication(env,id,p,{loadArticle,saveArticle,publishAt
     )) return await resolved(env,id,"conflict",null,"current_revision_changed");
     let markdown;
     try {
+      if (automatic || fromSandbox) requireEditorialBasics(p.markdown,snap?.markdown);
+      markdown = preparePublishedAgentMarkdown(convertProjection(p),snap?.markdown,{publishAttribution});
+      if (typeof validatePrepared === "function") {
+        const validation = await validatePrepared({...p,markdown});
+        if (validation === false || validation?.ok === false) {
+          return await resolved(env,id,"conflict",null,"canonical_content_invalid");
+        }
+      }
       if (automatic) requireAutomaticEditorialBounds(p.markdown,snap?.markdown);
-      markdown = preparePublishedAgentMarkdown(convertProjection(p),snap?.markdown,{
-        publishAttribution
-      });
     } catch (error) {
-      if (error instanceof AgentProposalError) return await resolved(env,id,"conflict",null,error.code);
+      if (error instanceof AgentProposalError) {
+        const status = automatic && sandboxReasons.has(error.code) ? "sandbox" : "conflict";
+        return await resolved(env,id,status,null,error.code);
+      }
       throw error;
     }
     // Must fail closed if the stored bytes changed since the snapshot. No automatic retry.
@@ -503,9 +520,14 @@ function automaticReceipt(row, duplicate) {
     processing:"This proposal is already being processed. No second write was started.",
     rejected:"This proposal was previously rejected and was not published."
   };
+  const sandboxMessages = {
+    edit_too_large:"This wider edit was saved in the approval sandbox. It is not published.",
+    protected_metadata:"This edit changes protected article details and was saved in the approval sandbox. It is not published."
+  };
+  const message = status === "sandbox" ? (sandboxMessages[error] || "Saved in the approval sandbox. It is not published.") : (editorialErrors[error] || messages[status]);
   return response({
     proposal:{id,status,expiresAt:expiresAt ?? null,...(articleUrl ? {url:articleUrl} : {})},duplicate,published,
-    ...(error ? {error} : {}),...((editorialErrors[error] || messages[status]) ? {message:editorialErrors[error] || messages[status]} : {})
+    ...(error ? {error} : {}),...(message ? {message} : {})
   }, published ? 200 : ["conflict","rejected"].includes(status) ? 409 : 202);
 }
 
@@ -531,7 +553,7 @@ export class AgentProposals {
     }
     if (path === "/list" && req.method === "GET") {
       const rows = this.sql.exec(`SELECT id,operation,slug,base_revision,summary,attribution,created_at,expires_at,status,url,error
-        FROM proposals WHERE expires_at > ? ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'processing' THEN 1 ELSE 2 END, created_at DESC LIMIT 200`,now).toArray();
+        FROM proposals WHERE expires_at > ? ORDER BY CASE status WHEN 'sandbox' THEN 0 WHEN 'pending' THEN 1 WHEN 'processing' THEN 2 ELSE 3 END, created_at DESC LIMIT 200`,now).toArray();
       return response({proposals:rows.map(summaryRow)});
     }
     if (path === "/submit" && req.method === "POST") {
@@ -540,8 +562,8 @@ export class AgentProposals {
       if (existing) return publicReceipt(existing,true);
       if (this.count("SELECT count(*) AS count FROM proposals WHERE created_at>?",now-DAY) >= PROPOSAL_LIMITS.perDay ||
           (autoPublish && this.count("SELECT count(*) AS count FROM proposals WHERE slug=? AND created_at>?",slug,now-DAY) >= PROPOSAL_LIMITS.autoPerSlugDay) ||
-          this.count("SELECT count(*) AS count FROM proposals WHERE status IN ('pending','processing') AND expires_at>?",now) >= PROPOSAL_LIMITS.pending ||
-          this.count("SELECT count(*) AS count FROM proposals WHERE slug=? AND status IN ('pending','processing') AND expires_at>?",slug,now) >= PROPOSAL_LIMITS.perSlug) {
+          this.count("SELECT count(*) AS count FROM proposals WHERE status IN ('pending','sandbox','processing') AND expires_at>?",now) >= PROPOSAL_LIMITS.pending ||
+          this.count("SELECT count(*) AS count FROM proposals WHERE slug=? AND status IN ('pending','sandbox','processing') AND expires_at>?",slug,now) >= PROPOSAL_LIMITS.perSlug) {
         return errorResponse(new AgentProposalError(429,"queue_limit","The proposal queue limit was reached. Please try later."));
       }
       const id = crypto.randomUUID(), expires = now + DAY * PROPOSAL_LIMITS.pendingDays;
@@ -560,16 +582,18 @@ export class AgentProposals {
     const row = this.first("SELECT * FROM proposals WHERE id=? AND expires_at>?",id,now);
     if (!row) return response({error:"proposal_not_found"},404);
     if (action === "detail") return response({proposal:fullRow(row)});
-    if (action === "resolve" ? row.status !== "processing" : row.status !== "pending") {
+    if (action === "resolve" ? row.status !== "processing" : !reviewable(row.status)) {
       return response({error:"proposal_not_pending",proposal:summaryRow(row)},409);
     }
     if (action === "claim") {
-      this.sql.exec("UPDATE proposals SET status='processing' WHERE id=? AND status='pending'",id);
-      return response({proposal:fullRow({...row,status:"processing"})});
+      this.sql.exec("UPDATE proposals SET status='processing' WHERE id=? AND status IN ('pending','sandbox')",id);
+      return response({proposal:fullRow({...row,status:"processing"}),fromSandbox:row.status==="sandbox"});
     }
     const status = action === "reject" ? "rejected" : change?.status;
-    if (action === "resolve" && !statuses.has(status)) return response({error:"invalid_resolution"},400);
-    const expires = now + DAY * PROPOSAL_LIMITS.resolvedDays;
+    if (action === "resolve" && (!statuses.has(status) || (status === "sandbox" && !sandboxReasons.has(change?.error)))) {
+      return response({error:"invalid_resolution"},400);
+    }
+    const expires = status === "sandbox" ? row.expires_at : now + DAY * PROPOSAL_LIMITS.resolvedDays;
     const articleUrl = ["approved","sync_needed"].includes(status) ? "/" + encodeURIComponent(row.slug) : null;
     const reason = typeof change?.error === "string" ? change.error.slice(0,100) : null;
     this.sql.exec("UPDATE proposals SET status=?,expires_at=?,url=?,error=? WHERE id=?",status,expires,articleUrl,reason,id);
