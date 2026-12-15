@@ -233,6 +233,22 @@ test("production endpoints publish authorized submissions, preserve history, and
     // Per-target bounds still apply after prior submissions have resolved.
     const capped=await submit({...alteration,baseRevision:await articleRevision(newer),markdown:newer.replace("An independently","A carefully")});
     assert.equal(capped.status,429);
+    const named="gateway-credited";
+    const receiptWithCredit=await submit({...create(named),publish:true,publishAttribution:true,
+      attribution:{onBehalfOf:"Public Display Name",scope:"article"}});
+    assert.equal(receiptWithCredit.status,200,await receiptWithCredit.clone().text());
+    assert.match(await (await call("/"+named,{},env)).text(),/<strong>Published by:<\/strong> Public Display Name/);
+    const credited=files.get(named+".md");
+    const creditedEdit={operation:"edit",slug:named,baseRevision:await articleRevision(credited),publish:true,
+      markdown:credited.replace("An original paragraph","An edited paragraph"),summary:"Improve this paragraph"};
+    const extraCredit=await submit({...creditedEdit,publishAttribution:true,attribution:{onBehalfOf:"Different Name",scope:"article"}});
+    assert.equal(extraCredit.status,409);
+    assert.equal((await extraCredit.json()).error,"attribution_scope_unavailable");
+    const noCredit=await submit({...creditedEdit,markdown:creditedEdit.markdown.replace("An edited paragraph","An updated paragraph"),
+      attribution:{onBehalfOf:"Private Again",scope:"revision"}});
+    assert.equal(noCredit.status,200,await noCredit.clone().text());
+    assert.match(files.get(named+".md"),/\*\*Published by:\*\* Public Display Name/);
+    assert.doesNotMatch(files.get(named+".md"),/Private Again|Different Name/);
     const partial=await submit({...create("partial"),publish:true});
     assert.equal(partial.status,202);
     const partialReceipt=await partial.json();

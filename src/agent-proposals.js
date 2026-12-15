@@ -40,8 +40,8 @@ function canonicalSlug(slug) {
 }
 function eta(att) {
   if (att == null) return null;
-  if (!att || typeof att !== "object" || Array.isArray(att) || Object.keys(att).some(k => !["assistant","onBehalfOf"].includes(k))) {
-    fail(400,"invalid_attribution","Attribution must be an object with optional assistant and onBehalfOf display labels.");
+  if (!att || typeof att !== "object" || Array.isArray(att) || Object.keys(att).some(k => !["assistant","onBehalfOf","scope"].includes(k))) {
+    fail(400,"invalid_attribution","Attribution accepts display labels and a revision or article scope.");
   }
   const normalized = {};
   for (const k of ["assistant","onBehalfOf"]) {
@@ -52,6 +52,12 @@ function eta(att) {
     const label = att[k].trim();
     if (label.includes("@") || /:\/\//.test(label)) fail(400,"invalid_attribution","Use display labels, not contact details or URLs.");
     normalized[k] = label;
+  }
+  if (att.scope !== undefined) {
+    if (!["revision","article"].includes(att.scope) || (att.scope === "article" && !normalized.onBehalfOf)) {
+      fail(400,"invalid_attribution","Use revision or article as the scope; article credit requires a public display name.");
+    }
+    if (normalized.onBehalfOf || normalized.assistant) normalized.scope = att.scope;
   }
   return Object.keys(normalized).length ? normalized : null;
 }
@@ -289,15 +295,37 @@ export function preparePublishedAgentMarkdown(proposal, previousMarkdown, { publ
   if (candidate.operation === "create" && !meta.has("created")) lines.push("created: " + date);
   const nums = Array.from(candidate.markdown.matchAll(/(?:citation|update)-(\d{1,8})\b/g),m=>Number(m[1]));
   const n = Math.max(0,...nums) + 1;
-  const by = publishAttribution && candidate.attribution
-    ? [candidate.attribution.assistant && "Assistant: " + escapedWords(candidate.attribution.assistant),
-        candidate.attribution.onBehalfOf && "On behalf of: " + escapedWords(candidate.attribution.onBehalfOf)].filter(Boolean).join("; ")
+  const publicCredit = publishAttribution ? candidate.attribution : null;
+  const articleCredit = publicCredit?.scope === "article";
+  const footerPattern = /^\*\*Published by:\*\*[^\n]*$/gm;
+  const footers = text => Array.from((text || "").matchAll(footerPattern), match => match[0]);
+  if (JSON.stringify(footers(previousMarkdown)) !== JSON.stringify(footers(body))) {
+    fail(409,"history_changed","Preserve the publication credit and set new credits only through attribution.");
+  }
+  if (articleCredit && previousMarkdown && !isStarterArticle(previousMarkdown)) {
+    fail(409,"attribution_scope_unavailable","Use revision attribution for changes to an established article.");
+  }
+  const by = publicCredit && !articleCredit
+    ? [publicCredit.assistant && "Assistant: " + escapedWords(publicCredit.assistant),
+        publicCredit.onBehalfOf && "On behalf of: " + escapedWords(publicCredit.onBehalfOf)].filter(Boolean).join("; ")
     : "";
+  const footer = articleCredit ? "**Published by:** " + escapedWords(publicCredit.onBehalfOf) : "";
+  let articleBody = body.trim();
+  if (footer) {
+    const index = oldHistory ? articleBody.lastIndexOf(oldHistory) : -1;
+    articleBody = index >= 0
+      ? articleBody.slice(0,index).trimEnd() + "\n\n" + footer + "\n\n" + articleBody.slice(index)
+      : articleBody + "\n\n" + footer;
+  }
   const summary = escapedWords(candidate.summary);
-  return "---\n" + lines.join("\n") + "\n---\n\n" + body.trim() +
+  return "---\n" + lines.join("\n") + "\n---\n\n" + articleBody +
     (oldHistory ? "" : "\n\n## Updates Review") +
     "\n\n<a id=\"update-" + n + "\"></a>\n**[" + n + "]** " + date + " — " + summary +
     (by ? " (" + by + ")." : "") + "\n";
+}
+
+function isStarterArticle(markdown) {
+  return isPlaceholder(markdown) || /(?:^|\n)This is a starter template for the Indexmod article\b/i.test(markdown);
 }
 
 function sourceSupportedArticle(body) {
@@ -336,7 +364,7 @@ function requireAutomaticEditorialBounds(proposed, previous) {
   if (/(?:^|[\s,])(?:noindex|none)(?=$|[\s,])/i.test(next.meta.get("robots") || "")) {
     fail(409,"visibility_change","Automatic proposals cannot hide an article from search.");
   }
-  if (!previous || isPlaceholder(previous) || /(?:^|\n)This is a starter template for the Indexmod article\b/i.test(previous)) {
+  if (!previous || isStarterArticle(previous)) {
     if (!sourceSupportedArticle(next.body)) fail(409,"source_required","New articles and starter-template replacements require an in-text citation linked to an external public source.");
     return;
   }
@@ -464,7 +492,8 @@ function automaticReceipt(row, duplicate) {
     visibility_change:"Automatic proposals cannot hide an article from search.",
     source_required:"Add an in-text citation linked to an external public source before publishing this new or starter article.",
     history_changed:"Keep the existing article history and creation date unchanged.",
-    no_change:"The proposal does not change the current article."
+    no_change:"The proposal does not change the current article.",
+    attribution_scope_unavailable:"Use revision attribution for an established article."
   };
   const messages = {
     conflict:"This proposal was not published. Read the latest article and check the conflict before trying again.",
