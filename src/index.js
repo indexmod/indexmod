@@ -116,8 +116,8 @@ if (path === "/admin/agents") {
   if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405,headers:{Allow:"GET, HEAD","Cache-Control":"no-store"}});
   return renderPage(
     adminAgentGateway(await readAgentMetrics(env)),
-    '<a href="/admin/panel">Article list</a><a href="/admin/traffic">Traffic statistics</a>',
-    buildMeta({title:"Agent Gateway",language:"en",robots:"noindex,nofollow",url:"https://indexmod.press/admin/agents"}),
+    '<a href="/admin/panel">К списку статей</a><a href="/admin/traffic">Статистика</a>',
+    buildMeta({title:"Шлюз ассистентов",language:"ru",robots:"noindex,nofollow",url:"https://indexmod.press/admin/agents"}),
     {admin:true}
   );
 }
@@ -471,7 +471,7 @@ if (path === "/admin/panel") {
   const view = catalogue && adminView(catalogue, url.searchParams.get("q") || "");
   return renderPage(
     adminPanelTemplate(view),
-    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Статистика</a><a href="/admin/agents">Agent Gateway</a><a href="/new">New article</a>',
+    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Статистика</a><a href="/admin/agents">Предложения ассистентов</a><a href="/new">New article</a>',
     buildMeta({ title: "Admin panel", robots: "noindex,nofollow", url: "https://indexmod.press/admin/panel" }),
     { status: catalogue ? 200 : 503, admin: true }
   );
