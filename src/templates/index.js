@@ -1,5 +1,9 @@
 import { attentionEntries } from "../agent-catalogue.js";
 
+// Only already published articles explicitly chosen for public editorial review.
+// This list is managed separately from the private proposal queue.
+const PUBLIC_EDITORIAL_REVIEW = ["acne-studios","obolentseva-nadezhda"];
+
 export default function indexTemplate(pages = []) {
   const latestPage = pages.reduce((latest, page) => {
     if (!latest || (page.updatedAt || 0) > (latest.updatedAt || 0)) {
@@ -82,6 +86,8 @@ function renderContributionTopics(pages) {
   const recentEdits = ordinary.filter(p => p.readiness === "ready" && p.adminActivity === "edited")
     .sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0) || a.slug.localeCompare(b.slug)).slice(0,3);
   const attention = attentionEntries(ordinary);
+  const publicArticles = new Map(ordinary.map(page => [page.slug, page]));
+  const underReview = PUBLIC_EDITORIAL_REVIEW.map(slug => publicArticles.get(slug)).filter(page => page?.readiness === "ready");
   const article = p => `<a href="/${encodeURIComponent(p.slug)}">${escapeHtml(p.title || p.slug)}</a>`;
   const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-action" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
   return `
@@ -100,6 +106,10 @@ function renderContributionTopics(pages) {
     <section class="col" aria-labelledby="needs-attention">
       <h2 class="contribution-note" id="needs-attention">Needs attention</h2>
       ${attention.length ? attention.map(editable).join("\n      ") : '<p class="contribution-note">Spotted a missing detail? Open any article to edit it.</p>'}
+      <section aria-labelledby="under-review">
+        <h2 class="contribution-note" id="under-review">Under review</h2>
+        ${underReview.length ? underReview.map(article).join("\n        ") : '<p class="contribution-note">No articles under review right now.</p>'}
+      </section>
     </section>
   </div>
 </section>
