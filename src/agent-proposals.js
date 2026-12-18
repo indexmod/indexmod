@@ -231,6 +231,16 @@ export async function submitAgentProposal(req,env,options) {
     return await enqueueAgentProposal(env,await readAgentProposalBody(req),options);
   } catch (error) { return errorResponse(error); }
 }
+// Internal homepage projection; only the public catalogue decides which slugs get displayed.
+export async function listReviewArticleSlugs(env) {
+  try {
+    const result = await bus(env,"/homepage-review");
+    if (!result.ok) return null;
+    const { slugs } = await result.json();
+    return Array.isArray(slugs) ? [...new Set(slugs.filter(slug => typeof slug === "string" && canonicalSlug(slug)))] : null;
+  } catch { return null; }
+}
+
 // Only route these admin methods behind the site's existing admin authentication.
 export async function listAgentProposals(env) {
   try { return await bus(env,"/list"); } catch (error) { return errorResponse(error); }
@@ -550,6 +560,12 @@ export class AgentProposals {
     if (now - this.lastPruned > 60000) {
       this.sql.exec("DELETE FROM proposals WHERE expires_at <= ?",now);
       this.lastPruned = now;
+    }
+    if (path === "/homepage-review" && req.method === "GET") {
+      const rows = this.sql.exec(`SELECT slug FROM proposals
+        WHERE operation='edit' AND status IN ('pending','sandbox') AND expires_at > ?
+        GROUP BY slug ORDER BY MAX(created_at) DESC, slug LIMIT ?`,now,PROPOSAL_LIMITS.pending).toArray();
+      return response({slugs:rows.map(row => row.slug)});
     }
     if (path === "/list" && req.method === "GET") {
       const rows = this.sql.exec(`SELECT id,operation,slug,base_revision,summary,attribution,created_at,expires_at,status,url,error

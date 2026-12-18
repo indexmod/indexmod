@@ -1,10 +1,6 @@
 import { attentionEntries } from "../agent-catalogue.js";
 
-// Only already published articles explicitly chosen for public editorial review.
-// This list is managed separately from the private proposal queue.
-const PUBLIC_EDITORIAL_REVIEW = ["acne-studios","obolentseva-nadezhda"];
-
-export default function indexTemplate(pages = []) {
+export default function indexTemplate(pages = [], reviewSlugs = []) {
   const latestPage = pages.reduce((latest, page) => {
     if (!latest || (page.updatedAt || 0) > (latest.updatedAt || 0)) {
       return page;
@@ -44,7 +40,7 @@ export default function indexTemplate(pages = []) {
 <p><strong>${pages.length}</strong> published entries${latestPage ? ` · Latest: <a href="/${encodeURI(latestPage.slug)}">${escapeHtml(latestPage.title)}</a>` : ""}</p>
 </section>
 
-${renderContributionTopics(pages)}
+${renderContributionTopics(pages, reviewSlugs)}
 
 <nav class="alphabet" aria-label="Alphabetical index">
 ${letters.map(letter => `<a href="#letter-${encodeURIComponent(letter)}">${escapeHtml(letter)}</a>`).join("\n")}
@@ -78,7 +74,7 @@ ${letters.map(letter => `<a href="#letter-${encodeURIComponent(letter)}">${escap
   return html;
 }
 
-function renderContributionTopics(pages) {
+function renderContributionTopics(pages, reviewSlugs) {
   const ordinary = pages.filter(p => p.slug !== "legal" && p.slug !== "free-subdomain");
   const createdTime = p => /^\d{4}-\d{2}-\d{2}$/.test(p.created || "") ? Date.parse(p.created) : NaN;
   const recent = ordinary.filter(p => p.readiness === "ready" && p.adminActivity !== "edited" && Number.isFinite(createdTime(p)))
@@ -87,7 +83,7 @@ function renderContributionTopics(pages) {
     .sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0) || a.slug.localeCompare(b.slug)).slice(0,3);
   const attention = attentionEntries(ordinary);
   const publicArticles = new Map(ordinary.map(page => [page.slug, page]));
-  const underReview = PUBLIC_EDITORIAL_REVIEW.map(slug => publicArticles.get(slug)).filter(page => page?.readiness === "ready");
+  const underReview = (reviewSlugs || []).map(slug => publicArticles.get(slug)).filter(page => page?.readiness === "ready");
   const article = p => `<a href="/${encodeURIComponent(p.slug)}">${escapeHtml(p.title || p.slug)}</a>`;
   const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-action" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
   return `
@@ -108,7 +104,7 @@ function renderContributionTopics(pages) {
       ${attention.length ? attention.map(editable).join("\n      ") : '<p class="contribution-note">Spotted a missing detail? Open any article to edit it.</p>'}
       <section aria-labelledby="under-review">
         <h2 class="contribution-note" id="under-review">Under review</h2>
-        ${underReview.length ? underReview.map(article).join("\n        ") : '<p class="contribution-note">No articles under review right now.</p>'}
+        ${underReview.length ? underReview.map(article).join("\n        ") : reviewSlugs === null ? '<p class="contribution-note">Review status is temporarily unavailable.</p>' : '<p class="contribution-note">No articles under review right now.</p>'}
       </section>
     </section>
   </div>

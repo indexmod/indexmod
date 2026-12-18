@@ -44,7 +44,7 @@ test("public templates have one absolute query-free canonical and article edit a
     const html = await response.text();
     const canonicals = [...html.matchAll(/rel="canonical" href="([^"]+)"/g)].map(m=>m[1]);
     assert.deepEqual(canonicals, ["https://indexmod.press"+encodeURI(path)]);
-    assert.match(response.headers.get("Cache-Control"),/s-maxage=3600/);
+    assert.match(response.headers.get("Cache-Control"),path === "/" ? /s-maxage=30\b/ : /s-maxage=3600/);
     assert.doesNotMatch(html, /href="\/(?:home(?:"|\/)|index(?:"|\/)|new-page(?:"|\/))/);
     if (path === "/sample") assert.match(html, /href="\/edit\/sample"[^>]*>\s*Edit it yourself\s*<\/a>/);
     if (path === "/тема") assert.match(html, /href="\/edit\/%D1%82%D0%B5%D0%BC%D0%B0"[^>]*>\s*Edit it yourself\s*<\/a>/);

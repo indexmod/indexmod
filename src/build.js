@@ -1,3 +1,4 @@
+import { listReviewArticleSlugs } from "./agent-proposals.js";
 import indexTemplate from "./templates/index.js";
 import { getIndexPages, getLegacyIndexPages, list, putIndex, putIndexPages, rebuildIndexPagesBatch } from "./storage.js";
 import layout from "./templates/layout.js";
@@ -6,10 +7,10 @@ import { buildMeta } from "./meta.js";
 
 export async function renderIndex(env) {
   const pages = await getIndexPages(env);
-  if (pages) return indexDocument(ensureBuiltInPages(pages));
+  if (pages) return indexDocument(ensureBuiltInPages(pages), await listReviewArticleSlugs(env));
   const legacyPages = await getLegacyIndexPages(env);
   return legacyPages
-    ? indexDocument(ensureBuiltInPages(legacyPages))
+    ? indexDocument(ensureBuiltInPages(legacyPages), await listReviewArticleSlugs(env))
     : rebuildIndex(env);
 }
 
@@ -18,14 +19,14 @@ export async function rebuildIndex(env) {
     await list(env)
   );
   await putIndexPages(env, pages);
-  return writeIndex(env, pages);
+  return writeIndex(env, pages, await listReviewArticleSlugs(env));
 }
 
 export async function rebuildIndexBatch(env, cursor = null) {
   const result = await rebuildIndexPagesBatch(env, cursor);
   if (result.done) {
     const pages = await getIndexPages(env);
-    await writeIndex(env, ensureBuiltInPages(pages || []));
+    await writeIndex(env, ensureBuiltInPages(pages || []), await listReviewArticleSlugs(env));
   }
   return result;
 }
@@ -88,14 +89,14 @@ export async function removeIndexPages(env, slugs) {
   return writeIndex(env, pages);
 }
 
-async function writeIndex(env, pages) {
-  const html = indexDocument(pages);
+async function writeIndex(env, pages, reviewSlugs) {
+  const html = indexDocument(pages, reviewSlugs);
   await putIndex(env, html);
   return html;
 }
 
-function indexDocument(pages) {
-  const content = indexTemplate(pages.filter(isPublicPage));
+function indexDocument(pages, reviewSlugs) {
+  const content = indexTemplate(pages.filter(isPublicPage), reviewSlugs);
   const html = layout(
     content,
     `<a class="contribution-action" href="/new">New article</a>`,

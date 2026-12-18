@@ -317,3 +317,34 @@ test("production endpoints publish authorized submissions, preserve history, and
     assert.ok(files.has("partial.md"));
   } finally {db.close();}
 });
+
+test("homepage shows only live public article links from the active review queue, then stays visible when empty",async()=>{
+  const {env}=await publicFixture();
+  const {DatabaseSync}=await import("node:sqlite");
+  const {AgentProposals}=await import("../src/agent-proposals.js");
+  const db=new DatabaseSync(":memory:");
+  try {
+    const queue=new AgentProposals({storage:{sql:{exec(sql,...params){const q=db.prepare(sql);if(q.columns().length)return {toArray:()=>q.all(...params)}; q.run(...params); return {toArray:()=>[]};}}}});
+    env.AGENT_PROPOSALS={idFromName:v=>v,get:()=>({fetch:(url,init)=>queue.fetch(new Request(url,init))})};
+    const insert=db.prepare("INSERT INTO proposals (id,operation,slug,markdown,summary,digest,created_at,expires_at,status) VALUES (?,?,?,'private markdown','private summary','private digest',?,?,?)");
+    const now=Date.now();
+    for(const [id,operation,slug,status,expiry] of [
+      ["public-1","edit","gateway-article","sandbox",now+500000],
+      ["public-2","edit","gateway-article","pending",now+500000],
+      ["draft-proposal","edit","gateway-draft","pending",now+500000],
+      ["private-proposal","edit","gateway-private","pending",now+500000],
+      ["new-proposal","create","never-published","pending",now+500000],
+      ["expired-proposal","edit","gateway-article","pending",now-1000]
+    ]) insert.run(id,operation,slug,now,expiry,status);
+    const section = async()=> (await (await call("/",{},env)).text()).match(/<section aria-labelledby="under-review">([\s\S]*?)<\/section>/)?.[1];
+    const active=await section();
+    assert.match(active,/>Under review<\/h2>/);
+    assert.equal((active.match(/href="\/gateway-article"/g)||[]).length,1);
+    assert.doesNotMatch(active,/gateway-draft|gateway-private|never-published|private summary|public-1/);
+    db.prepare("UPDATE proposals SET status='approved'").run();
+    const empty=await section();
+    assert.match(empty,/>Under review<\/h2>/);
+    assert.match(empty,/No articles under review right now/);
+    assert.doesNotMatch(empty,/href=/);
+  } finally { db.close(); }
+});
