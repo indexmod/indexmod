@@ -11,6 +11,7 @@ The output must be a publishable article, not a placeholder, corpus note, outlin
 - Keep the language of an existing article unless the editor explicitly requests a translation. When completing a starter, use the language of its topic title; for a Russian-language topic, prepare the Russian article first.
 - When creating separate language versions, give each new version a permalink ending in a hyphen and the corresponding lowercase language code, with no dot: `-ru` for Russian, `-en` for English, `-fr` for French. For a new multilingual set, use the same base slug for all versions (for example, `example-ru` and `example-en`).
 - When adding a translation to an article already published without a language suffix, keep the existing article and its permalink unchanged. Add the suffix to the new version only (for example, keep `jones-duncan` and publish the Russian version as `jones-duncan-ru`).
+- Link each published language version to the other available versions using a visible link labelled in the destination language. Verify that every linked permalink works.
 
 ## FORMAT
 
