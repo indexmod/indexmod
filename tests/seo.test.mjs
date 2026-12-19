@@ -601,3 +601,13 @@ test("only authenticated admin operations can rename and delete fixture articles
   assert.equal(env.PAGES.files.has("fixture-renamed.html"),false);
   assert.match(await (await adminRequest(env, "/admin/panel?q=fixture-renamed")).text(), /No articles found/);
 });
+
+
+test("missing same-site legacy image sources return 404 from the proxy", async () => {
+  const env = fixtureEnv();
+  const url = "https://indexmod.press/_media?url=https://indexmod.press/images/missing.jpg&og=1&w=1200&h=630&fit=cover&q=82&format=jpeg";
+  const response = await request(url, env);
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(await response.text(), "Image unavailable");
+});

@@ -16,9 +16,11 @@ export async function serveImage(source, options, fetchImage = fetch) {
     });
   };
 
-  const transformed = await request({cf: {image: options}});
-  const optimized = image(transformed);
-  if (optimized) return optimized;
+  if (options) {
+    const transformed = await request({cf: {image: options}});
+    const optimized = image(transformed);
+    if (optimized) return optimized;
+  }
 
   // Use the original response to distinguish a removed image from a
   // transformation or upstream outage. Do not retry permanently missing files.

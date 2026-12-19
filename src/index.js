@@ -235,7 +235,8 @@ path === "/_media"
 
 return proxyImage(
 url.searchParams.get("url") || "",
-url.searchParams
+url.searchParams,
+assetUrl => worker.fetch(new Request(assetUrl), env, ctx)
 );
 
 
@@ -1863,7 +1864,7 @@ return unauthorized();
 
 
 
-async function proxyImage(source, params = new URLSearchParams()) {
+async function proxyImage(source, params = new URLSearchParams(), fetchLocalAsset) {
 
 
 let sourceUrl;
@@ -1921,6 +1922,14 @@ fit:allowedImageFit(params.get("fit"), "scale-down"),
 quality:positiveInteger(params.get("q"), 85)
 };
 
+
+// Resolve legacy same-site image paths through the public Worker route,
+// without a same-zone fetch or direct access to private R2 object keys.
+if (sourceUrl.origin === "https://indexmod.press"
+  && /^\/images\/[a-z\d][a-z\d_.-]*\.(?:jpe?g|png|gif|webp|avif|svg)$/i.test(sourceUrl.pathname)
+  && fetchLocalAsset) {
+  return serveImage(sourceUrl, null, fetchLocalAsset);
+}
 
 return serveImage(sourceUrl, imageOptions);
 }
