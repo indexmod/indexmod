@@ -1,3 +1,4 @@
+import { readingSignals } from "./selected-reading.js";
 // ===============================
 // R2 STORAGE
 // ===============================
@@ -400,6 +401,7 @@ const batch = await Promise.all(markdownObjects.map(async object => {
   const parsed = parseFrontmatter(md || "");
   const slug = normalizeSlug(parsed.slug || storageSlug) || storageSlug;
 
+  const readiness = isPlaceholder(parsed.content) ? "empty-template" : classifyReadiness(parsed.content, parsed.editorialStatus);
   return {
     slug,
     title: parsed.title || storageSlug,
@@ -408,7 +410,8 @@ const batch = await Promise.all(markdownObjects.map(async object => {
     robots: parsed.robots,
     draft: parsed.draft,
     placeholder: isPlaceholder(parsed.content),
-readiness: isPlaceholder(parsed.content) ? "empty-template" : classifyReadiness(parsed.content, parsed.editorialStatus),
+readiness,
+    ...(readiness === "ready" ? {reading: readingSignals(parsed.content, parsed.title || storageSlug)} : {}),
     storageSlug,
     updatedAt: object.uploaded ? new Date(object.uploaded).getTime() : 0
   };
@@ -603,7 +606,7 @@ normalizeSlug(
 parsed.slug || slug
 );
 
-
+const readiness = isPlaceholder(parsed.content) ? "empty-template" : classifyReadiness(parsed.content, parsed.editorialStatus);
 
 return {
 
@@ -617,7 +620,8 @@ updated: parsed.updated || "",
 robots: parsed.robots,
 draft: parsed.draft,
 placeholder: isPlaceholder(parsed.content),
-readiness: isPlaceholder(parsed.content) ? "empty-template" : classifyReadiness(parsed.content, parsed.editorialStatus),
+readiness,
+...(readiness === "ready" ? {reading: readingSignals(parsed.content, parsed.title || slug)} : {}),
 storageSlug: slug,
 
 updatedAt:

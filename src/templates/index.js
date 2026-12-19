@@ -1,4 +1,5 @@
 import { attentionEntries } from "../agent-catalogue.js";
+import { featuredReading as readingForHome } from "../selected-reading.js";
 
 const featuredReadingSlugs = [
   "contemporary-art",
@@ -13,7 +14,7 @@ const featuredReadingSlugs = [
   "chile-fashion-week"
 ];
 
-export default function indexTemplate(pages = [], reviewSlugs = []) {
+export default function indexTemplate(pages = [], reviewSlugs = [], readingMode) {
   const latestPage = pages.reduce((latest, page) => {
     if (!latest || (page.updatedAt || 0) > (latest.updatedAt || 0)) {
       return page;
@@ -22,8 +23,7 @@ export default function indexTemplate(pages = [], reviewSlugs = []) {
     return latest;
   }, null);
 
-  const readyPages = new Map(pages.filter(page => page.readiness === "ready").map(page => [page.slug, page]));
-  const featuredReading = featuredReadingSlugs.map(slug => readyPages.get(slug)).filter(Boolean);
+  const featuredReading = readingForHome(pages, featuredReadingSlugs, readingMode);
   const groups = {};
 
   pages.forEach(page => {

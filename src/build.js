@@ -1,3 +1,4 @@
+import { readingSignals } from "./selected-reading.js";
 import { listReviewArticleSlugs } from "./agent-proposals.js";
 import indexTemplate from "./templates/index.js";
 import { getIndexPages, getLegacyIndexPages, list, putIndex, putIndexPages, rebuildIndexPagesBatch } from "./storage.js";
@@ -7,10 +8,10 @@ import { buildMeta } from "./meta.js";
 
 export async function renderIndex(env) {
   const pages = await getIndexPages(env);
-  if (pages) return indexDocument(ensureBuiltInPages(pages), await listReviewArticleSlugs(env));
+  if (pages) return indexDocument(ensureBuiltInPages(pages), await listReviewArticleSlugs(env), env.SELECTED_READING_MODE);
   const legacyPages = await getLegacyIndexPages(env);
   return legacyPages
-    ? indexDocument(ensureBuiltInPages(legacyPages), await listReviewArticleSlugs(env))
+    ? indexDocument(ensureBuiltInPages(legacyPages), await listReviewArticleSlugs(env), env.SELECTED_READING_MODE)
     : rebuildIndex(env);
 }
 
@@ -47,7 +48,7 @@ function ensureBuiltInPages(pages = []) {
   return nextPages;
 }
 
-export async function updateIndexPage(env, page, previousSlug = "") {
+export async function updateIndexPage(env, page, previousSlug = "", content) {
   let pages = await getIndexPages(env) || await getLegacyIndexPages(env);
 
   if (!pages) {
@@ -60,6 +61,7 @@ export async function updateIndexPage(env, page, previousSlug = "") {
   const storedPage = await env.PAGES.head(`${page.slug}.md`);
   pages.push({
     ...page,
+    ...(page.readiness === "ready" && typeof content === "string" ? {reading: readingSignals(content, page.title)} : {}),
     adminActivity: page.adminActivity || (existed ? "edited" : "added"),
     storageSlug: page.slug,
     updatedAt: storedPage?.uploaded
@@ -90,13 +92,13 @@ export async function removeIndexPages(env, slugs) {
 }
 
 async function writeIndex(env, pages, reviewSlugs) {
-  const html = indexDocument(pages, reviewSlugs);
+  const html = indexDocument(pages, reviewSlugs, env.SELECTED_READING_MODE);
   await putIndex(env, html);
   return html;
 }
 
-function indexDocument(pages, reviewSlugs) {
-  const content = indexTemplate(pages.filter(isPublicPage), reviewSlugs);
+function indexDocument(pages, reviewSlugs, readingMode) {
+  const content = indexTemplate(pages.filter(isPublicPage), reviewSlugs, readingMode);
   const html = layout(
     content,
     `<a class="contribution-action" href="/new">New article</a>`,

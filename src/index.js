@@ -359,7 +359,7 @@ if (!catalogue) {
     status:503, headers:{"Retry-After":"60","Cache-Control":"no-store"}
   });
 }
-return Response.json(catalogue.filter(isPublicPage).map(({ adminActivity, updated, ...page }) => page));
+return Response.json(catalogue.filter(isPublicPage).map(({ adminActivity, updated, reading, ...page }) => page));
 
 }
 
@@ -633,7 +633,8 @@ draft:next.draft,
 placeholder:next.placeholder
 },
 
-normalizeSlug(previous.slug || storageSlug)
+normalizeSlug(previous.slug || storageSlug),
+next.content
 );
 
 
@@ -1046,7 +1047,8 @@ placeholder: page.placeholder
 
 },
 
-originalSlug
+originalSlug,
+page.content
 
 );
 
@@ -1598,7 +1600,7 @@ async function publishAgentProposal(env, ctx, draft) {
       slug,title:page.title,created:page.created,updated:page.updated,
       robots:page.catalogRobots,readiness:page.readiness,draft:page.draft,
       placeholder:page.placeholder,adminActivity:operation==="create"?"added":"edited"
-    });
+    }, "", page.content);
     if (await getFile(env,slug) !== markdown) return {ok:true,url,syncNeeded:true};
     recordAgentMetrics(ctx,env,["published"]);
     return {ok:true,url};

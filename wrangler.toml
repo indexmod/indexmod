@@ -3,6 +3,8 @@ main = "src/index.js"
 compatibility_date = "2026-04-25"
 
 [vars]
+# Set to "manual" to restore the previous homepage links without data changes.
+SELECTED_READING_MODE = "daily"
 OG_IMAGE_PROXY = "1"
 OG_IMAGE_WIDTH = "1200"
 OG_IMAGE_HEIGHT = "630"
