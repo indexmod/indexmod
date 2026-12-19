@@ -1,5 +1,18 @@
 import { attentionEntries } from "../agent-catalogue.js";
 
+const featuredReadingSlugs = [
+  "contemporary-art",
+  "russian-avant-garde",
+  "chthonism",
+  "neo-paganism",
+  "lagos-fashion-week",
+  "cosmoscow",
+  "new-york",
+  "boateng-osvald",
+  "parfenova-tatiana",
+  "chile-fashion-week"
+];
+
 export default function indexTemplate(pages = [], reviewSlugs = []) {
   const latestPage = pages.reduce((latest, page) => {
     if (!latest || (page.updatedAt || 0) > (latest.updatedAt || 0)) {
@@ -9,6 +22,8 @@ export default function indexTemplate(pages = [], reviewSlugs = []) {
     return latest;
   }, null);
 
+  const readyPages = new Map(pages.filter(page => page.readiness === "ready").map(page => [page.slug, page]));
+  const featuredReading = featuredReadingSlugs.map(slug => readyPages.get(slug)).filter(Boolean);
   const groups = {};
 
   pages.forEach(page => {
@@ -38,6 +53,7 @@ export default function indexTemplate(pages = [], reviewSlugs = []) {
 <p>An independent encyclopedia anyone can edit. No account needed.</p>
 <p><a href="/free-subdomain">Open Call Free subdomain 2027</a></p>
 <p><strong>${pages.length}</strong> published entries${latestPage ? ` · Latest: <a href="/${encodeURI(latestPage.slug)}">${escapeHtml(latestPage.title)}</a>` : ""}</p>
+${featuredReading.length ? `<p class="contribution-note"><strong>Selected reading:</strong> ${featuredReading.map(page => `<a href="/${encodeURIComponent(page.slug)}">${escapeHtml(page.title || page.slug)}</a>`).join(" · ")}</p>` : ""}
 </section>
 
 ${renderContributionTopics(pages, reviewSlugs)}
