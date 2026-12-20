@@ -9,7 +9,7 @@ export default function layout(
   rightUI = "",
   meta = {},
   logoUI = "",
-  { admin = false } = {}
+  { admin = false, home = false } = {}
 ) {
   const title = meta.title || "Indexmod";
   const description = meta.description || "Indexmod — independent fashion and art encyclopedia";
@@ -54,29 +54,44 @@ ${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/index.css")}">
 .contribution-note {color:#505050;}
 .footer-nav a.footer-open-call {color:#d00000;}
 .footer-nav a.footer-open-call:hover {text-decoration:underline;}
+.index-home {
+  --home-deck: clamp(1.375rem, 3.2vw, 1.75rem);
+  --home-status: clamp(1.25rem, 2.85vw, 1.5rem);
+  --home-selected: clamp(1.1875rem, 2.6vw, 1.375rem);
+  --home-topics: clamp(1.125rem, 2.35vw, 1.25rem);
+  --home-directory: clamp(1.0625rem, 2.1vw, 1.125rem);
+}
 .index-masthead {
-  --index-ink: #111;
-  --index-muted: #505050;
-  color: var(--index-ink);
+  color: #111;
+  container-type: inline-size;
+  max-width: none;
   margin-bottom: clamp(2.5rem, 6vw, 4.5rem);
 }
 .index-masthead h1 {
-  line-height: 1.08;
+  font-size: clamp(2rem, 7.6vw, 5.125rem);
+  font-size: clamp(2rem, 8.15cqi, 5.125rem);
+  line-height: 1.05;
+  text-wrap: balance;
   margin-bottom: 1rem;
 }
 .index-masthead .index-deck {
-  font-size: clamp(1.125rem, 2.4vw, 1.375rem);
-  line-height: 1.45;
+  max-width: 100%;
+  font-size: var(--home-deck);
+  line-height: 1.35;
   margin-bottom: .75rem;
 }
 .index-masthead .index-status {
-  color: var(--index-muted);
-  font-size: 1rem;
-  margin-bottom: 1.75rem;
+  color: #505050;
+  font-size: var(--home-status);
+  line-height: 1.4;
+  margin-bottom: 1.5rem;
 }
+.selected-reading {font-size:var(--home-selected);}
+.index-home .index-topics {font-size:var(--home-topics);}
+.index-home .index-topics .contribution-note {font-size:inherit;}
 .selected-reading h2, .index-topic-heading {
   color: #111;
-  font-size: 1.125rem;
+  font-size: inherit;
   font-weight: 700;
   line-height: 1.35;
   margin: 0 0 .45rem;
@@ -91,11 +106,18 @@ ${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/index.css")}">
   list-style:none;
   padding:0;
   margin:0;
-  max-width:42.5rem;
-  font-size:1rem;
+  max-width:54rem;
   line-height:1.55;
 }
 .selected-reading-list li {min-width:0; max-width:100%; overflow-wrap:anywhere;}
+.index-home .alphabet, .index-home .index-group {font-size:var(--home-directory);}
+.index-home .letter {
+  font-size:inherit;
+  font-weight:700;
+  line-height:1.3;
+}
+.index-home .index-group + .index-group {margin-top:1.5rem;}
+.index-home .footer-nav {font-size:1rem;}
 .contribution-topic {display:flex;align-items:baseline;gap:.6rem;}
 .contribution-topic > a:last-child {white-space:nowrap;}
 .contribution-action, .contribution-note a {
@@ -115,7 +137,7 @@ ${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/index.css")}">
 </style>
 ${admin ? adminCss : ""}
 </head>
-<body${admin ? ' class="admin-page"' : ""}>
+<body${admin ? ' class="admin-page"' : home ? ' class="index-home"' : ""}>
 ${statusHeader()}
 <header class="site-header">
 <div class="site-brand">

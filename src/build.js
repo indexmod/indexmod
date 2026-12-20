@@ -105,7 +105,9 @@ function indexDocument(pages, reviewSlugs, readingMode) {
     buildMeta({
       title: "Indexmod",
       description: "Indexmod — fashion and art encyclopedia"
-    })
+    }),
+    "",
+    { home: true }
   );
 
   // Render current templates rather than serving legacy HTML from R2.

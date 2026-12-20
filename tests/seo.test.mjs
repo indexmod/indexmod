@@ -507,6 +507,9 @@ test("editor and article actions use the shared contribution design", async () =
     assert.match(html, /<button class="contribution-action" type="button" onclick="save\(\)">\s*Save\s*<\/button>/);
   }
   assert.match(home, /<a class="contribution-action" href="\/new">New article<\/a>/);
+  assert.match(home, /<body class="index-home">/);
+  assert.doesNotMatch(article, /<body class="index-home">/);
+  assert.match(home, /\.index-home \.letter \{\s*font-size:inherit;/);
   assert.match(article, /<a class="contribution-action" data-contribution-edit/);
   assert.match(article, /class="contribution-action article-task-copy"/);
   assert.doesNotMatch(article, /data-map-edit|>Agent API</);
