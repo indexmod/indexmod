@@ -62,13 +62,17 @@ test("no drafts, noindex, service pages, templates or unreferenced pieces; trans
   assert.ok(picks[0].slug.startsWith("important"));
 });
 
+const readingList = html => html.match(/<ul class="selected-reading-list" role="list">(.*?)<\/ul>/s)?.[1];
+
 test("absent or insufficient data restores the unchanged manual list", () => {
   const fallback = ["archive-2","archive-0","missing"];
   assert.deepEqual(featuredReading(corpus, fallback, "manual", when).map(p=>p.slug), fallback.slice(0,2));
   assert.deepEqual(featuredReading(archive.slice(0,5), fallback, "daily", when).map(p=>p.slug), fallback.slice(0,2));
-  assert.match(indexTemplate([page("contemporary-art"),page("chthonism")]), /Selected reading:<\/strong> <a href="\/contemporary-art"/);
+  const manual = indexTemplate([page("contemporary-art"),page("chthonism")]);
+  assert.match(manual, /<h2 id="selected-reading-heading">Selected reading<\/h2>/);
+  assert.match(readingList(manual), /^<li><a href="\/contemporary-art"/);
   const html = indexTemplate(corpus, [], "daily");
-  assert.equal((html.match(/<p class="contribution-note"><strong>Selected reading:<\/strong>(.*?)<\/p>/s)?.[1].match(/<a href=/g) || []).length, 10);
+  assert.equal((readingList(html)?.match(/<a href=/g) || []).length, 10);
   assert.match(html, /Recently added/);
 });
 
@@ -93,7 +97,7 @@ test("worker rebuild populates signals, renders server links, and rollback leave
   env.SELECTED_READING_MODE = "daily";
   const request = (path, method) => worker.fetch(new Request("https://indexmod.press"+path,{method}),env);
   assert.equal((await request("/_rebuild","POST")).status, 200);
-  const homepage = async () => (await (await request("/")).text()).match(/<strong>Selected reading:<\/strong>(.*?)<\/p>/s)?.[1];
+  const homepage = async () => readingList(await (await request("/")).text());
   const daily = await homepage();
   assert.equal(daily.match(/<a href=/g).length, 10);
   assert.match(daily, /href="\/curated-/);

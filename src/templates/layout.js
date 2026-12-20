@@ -43,12 +43,59 @@ ${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/view.css")}">`
 ${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/editor.css")}">`}
 ${admin ? "" : `<link rel="stylesheet" href="${styleHref("/styles/index.css")}">`}
 <style>
-.contribution-note, .contribution-action {
+.alphabet, .footer-nav, .contribution-action,
+[data-contribution-editor] {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .82rem;
-  line-height: 1.45;
+}
+.contribution-note, .contribution-action {
+  font-size: .875rem;
+  line-height: 1.5;
 }
 .contribution-note {color:#505050;}
+.footer-nav a.footer-open-call {color:#d00000;}
+.footer-nav a.footer-open-call:hover {text-decoration:underline;}
+.index-masthead {
+  --index-ink: #111;
+  --index-muted: #505050;
+  color: var(--index-ink);
+  margin-bottom: clamp(2.5rem, 6vw, 4.5rem);
+}
+.index-masthead h1 {
+  line-height: 1.08;
+  margin-bottom: 1rem;
+}
+.index-masthead .index-deck {
+  font-size: clamp(1.125rem, 2.4vw, 1.375rem);
+  line-height: 1.45;
+  margin-bottom: .75rem;
+}
+.index-masthead .index-status {
+  color: var(--index-muted);
+  font-size: 1rem;
+  margin-bottom: 1.75rem;
+}
+.selected-reading h2, .index-topic-heading {
+  color: #111;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0 0 .45rem;
+}
+.index-topic-heading:not(:first-child) {margin-top:1rem;}
+.index-topics section[aria-labelledby="under-review"] {margin-top:1rem;}
+.selected-reading-list {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:.25rem 1.25rem;
+  list-style:none;
+  padding:0;
+  margin:0;
+  max-width:42.5rem;
+  font-size:1rem;
+  line-height:1.55;
+}
+.selected-reading-list li {min-width:0; max-width:100%; overflow-wrap:anywhere;}
 .contribution-topic {display:flex;align-items:baseline;gap:.6rem;}
 .contribution-topic > a:last-child {white-space:nowrap;}
 .contribution-action, .contribution-note a {
@@ -89,7 +136,7 @@ ${admin ? "" : `<footer class="site-footer">
   <a class="footer-mini-logo" href="/" aria-label="Indexmod home">
     <img src="/logo.svg" alt="" width="24" height="24">
   </a>
-  <a href="/free-subdomain">Open Call Free subdomain 2027</a>
+  <a class="footer-open-call" href="/free-subdomain">Open Call Free subdomain 2027</a>
   <a href="https://onair.indexmod.press/">Listen on Air</a>
   <a href="/legal">Legal</a>
   <a href="/legal#privacy">Privacy</a>

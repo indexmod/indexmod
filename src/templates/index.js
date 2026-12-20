@@ -48,12 +48,14 @@ export default function indexTemplate(pages = [], reviewSlugs = [], readingMode)
   });
 
   let html = `
-<section class="index-intro">
+<section class="index-intro index-masthead">
 <h1>Indexmod Fashion and Art</h1>
-<p>An independent encyclopedia anyone can edit. No account needed.</p>
-<p><a href="/free-subdomain">Open Call Free subdomain 2027</a></p>
-<p><strong>${pages.length}</strong> published entries${latestPage ? ` · Latest: <a href="/${encodeURI(latestPage.slug)}">${escapeHtml(latestPage.title)}</a>` : ""}</p>
-${featuredReading.length ? `<p class="contribution-note"><strong>Selected reading:</strong> ${featuredReading.map(page => `<a href="/${encodeURIComponent(page.slug)}">${escapeHtml(page.title || page.slug)}</a>`).join(" · ")}</p>` : ""}
+<p class="index-deck">An independent encyclopedia anyone can edit. No account needed.</p>
+<p class="index-status"><strong>${pages.length}</strong> published entries${latestPage ? ` · Latest: <a href="/${encodeURI(latestPage.slug)}">${escapeHtml(latestPage.title)}</a>` : ""}</p>
+${featuredReading.length ? `<section class="selected-reading" aria-labelledby="selected-reading-heading">
+<h2 id="selected-reading-heading">Selected reading</h2>
+<ul class="selected-reading-list" role="list">${featuredReading.map(page => `<li><a href="/${encodeURIComponent(page.slug)}">${escapeHtml(page.title || page.slug)}</a></li>`).join("")}</ul>
+</section>` : ""}
 </section>
 
 ${renderContributionTopics(pages, reviewSlugs)}
@@ -103,23 +105,23 @@ function renderContributionTopics(pages, reviewSlugs) {
   const article = p => `<a href="/${encodeURIComponent(p.slug)}">${escapeHtml(p.title || p.slug)}</a>`;
   const editable = p => `<div class="contribution-topic">${article(p)}<a class="contribution-action" aria-label="Edit ${escapeHtml(p.title || p.slug)}" href="/edit/${encodeURIComponent(p.slug)}#attention">Edit</a></div>`;
   return `
-<section class="index-intro" aria-label="Read and contribute">
+<section class="index-intro index-topics" aria-label="Read and contribute">
   <div class="grid">
     <section class="col" aria-labelledby="latest-created">
-      <h2 class="contribution-note" id="latest-created">Recently added</h2>
+      <h2 class="index-topic-heading" id="latest-created">Recently added</h2>
       ${recent.length ? recent.map(article).join("\n      ") : '<p class="contribution-note">Find an article in the index below.</p>'}
-      ${recentEdits.length ? '<h2 class="contribution-note" id="latest-edited">Recently edited</h2>\n      ' + recentEdits.map(article).join("\n      ") : ''}
+      ${recentEdits.length ? '<h2 class="index-topic-heading" id="latest-edited">Recently edited</h2>\n      ' + recentEdits.map(article).join("\n      ") : ''}
     </section>
     <section class="col" aria-labelledby="on-the-map">
-      <h2 class="contribution-note" id="on-the-map">On the Map</h2>
+      <h2 class="index-topic-heading" id="on-the-map">On the Map</h2>
       <div id="map-reading-picks"></div>
       <a class="contribution-action" href="https://map.indexmod.press/">Open Map</a>
     </section>
     <section class="col" aria-labelledby="needs-attention">
-      <h2 class="contribution-note" id="needs-attention">Needs attention</h2>
+      <h2 class="index-topic-heading" id="needs-attention">Needs attention</h2>
       ${attention.length ? attention.map(editable).join("\n      ") : '<p class="contribution-note">Spotted a missing detail? Open any article to edit it.</p>'}
       <section aria-labelledby="under-review">
-        <h2 class="contribution-note" id="under-review">Under review</h2>
+        <h2 class="index-topic-heading" id="under-review">Under review</h2>
         ${underReview.length ? underReview.map(article).join("\n        ") : reviewSlugs === null ? '<p class="contribution-note">Review status is temporarily unavailable.</p>' : '<p class="contribution-note">No articles under review right now.</p>'}
       </section>
     </section>

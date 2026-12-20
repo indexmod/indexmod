@@ -512,7 +512,11 @@ test("editor and article actions use the shared contribution design", async () =
   assert.doesNotMatch(article, /data-map-edit|>Agent API</);
   assert.match(edit, /class="contribution-note" data-contribution-editor="edit".*<a href="\/_contribute"/);
   assert.match(campaign, /class="contribution-action"[^>]+href="\/new"/);
-  assert.match(edit, /\.contribution-note, \.contribution-action \{[^}]*monospace/);
+  assert.match(edit, /\.alphabet, \.footer-nav, \.contribution-action,\s*\[data-contribution-editor\] \{[^}]*monospace/);
+  assert.doesNotMatch(home, /\.contribution-note[^{}]*\{[^}]*font-family/);
+  assert.doesNotMatch(home.match(/<main>[\s\S]*?<\/main>/)?.[0] || "", /Open Call Free subdomain 2027/);
+  assert.match(home, /<footer[\s\S]*?<a class="footer-open-call" href="\/free-subdomain"[^>]*>Open Call Free subdomain 2027<\/a>/);
+  assert.match(home, /\.footer-nav a\.footer-open-call \{color:#d00000;/);
   assert.match(edit, /\.contribution-action, \.contribution-note a \{[^}]*color:\s*#1a73e8;[^}]*font-weight:\s*600;[^}]*text-decoration:\s*none;/);
 });
 
