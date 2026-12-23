@@ -9,7 +9,7 @@ credit:
 
 ***Updated 2026-12-24***
 
-Indexmod is an independent non-commercial fashion and art encyclopedia. Indexmod is not registered as an online media outlet in Russia. This statement concerns Russia only. Indexmod is written for an international readership, and the legal treatment of online publications may differ by jurisdiction. The site publishes reference articles about designers, brands, artists, museums, exhibitions, fashion weeks and cultural institutions.
+Indexmod is an independent non-commercial fashion and art encyclopedia. Indexmod is not registered as an online media outlet in Russia. This statement concerns Russia only. Indexmod is written for an international readership. The legal treatment of online publications varies by jurisdiction, including in the United States, across Europe, and among other BRICS member countries. The site publishes reference articles about designers, brands, artists, museums, exhibitions, fashion weeks and cultural institutions.
 
 Indexmod’s encyclopedic approach is to write neutrally, cite reliable sources and distinguish documented facts from opinions. This helps reduce the risk of harm and legal disputes across jurisdictions. It does not guarantee compliance with every jurisdiction’s laws; we review specific concerns under the law that applies.
 
