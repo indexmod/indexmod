@@ -42,7 +42,7 @@ Indexmod is open to good-faith edits. Andrei Deinichenko acts as the site's mode
 - spam, hidden advertising, promotional or sponsored text, malicious links;
 - any other unlawful content.
 
-Contributors are responsible for what they add. By submitting text, a contributor confirms that they have the right to publish it and agrees to release it under [Creative Commons BY-NC-SA 4.0](#copyright). Anyone may report a problem with an article by writing to [indexmod@me.com](mailto:indexmod@me.com); see [Contact](#contact).
+Contributors are responsible for what they add. By submitting text, a contributor confirms that they have the right to publish it and agrees to release it under [Creative Commons BY-NC-SA 4.0](#copyright). Anyone may report a problem with an article by writing to [indexmod.press@outlook.com](mailto:indexmod.press@outlook.com); see [Contact](#contact).
 
 <a id="privacy"></a>
 
@@ -76,7 +76,7 @@ Indexmod is intended for a general cultural audience. Some articles may discuss 
 
 ## Contact
 
-Please report disputed or inaccurate information, vandalism, and any unlawful or harmful content to the editorial team at: [indexmod@me.com](mailto:indexmod@me.com). Include a link to the article and a short description of the problem, and a source if you are disputing a fact.
+Please report disputed or inaccurate information, vandalism, and any unlawful or harmful content to the editorial team at: [indexmod.press@outlook.com](mailto:indexmod.press@outlook.com). Include a link to the article and a short description of the problem, and a source if you are disputing a fact.
 
 The same address can be used for privacy, copyright, correction and takedown requests.
 
