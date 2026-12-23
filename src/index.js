@@ -41,6 +41,7 @@ import articleTemplate from "./templates/article.js";
 import editorColumnTemplate, { editorName, editorPortrait } from "./templates/editor-column.js";
 import documentYourWorkTemplate from "./templates/document-your-work.js";
 import adminPanelTemplate from "./templates/admin-panel.js";
+import { illustrationRights, RIGHTS_ROUTE } from "./illustration-rights.js";
 import adminTrafficTemplate from "./templates/admin-traffic.js";
 import adminAgentGateway from "./templates/admin-agent-gateway.js";
 import agentSubmitTemplate from "./templates/agent-submit.js";
@@ -120,6 +121,8 @@ return denied;
 
 }
 
+
+if (path === RIGHTS_ROUTE) return illustrationRights(req, env, url);
 
 if (path === "/admin/agents") {
   if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405,headers:{Allow:"GET, HEAD","Cache-Control":"no-store"}});
@@ -481,7 +484,7 @@ if (path === "/admin/panel") {
   const view = catalogue && adminView(catalogue, url.searchParams.get("q") || "");
   return renderPage(
     adminPanelTemplate(view),
-    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Статистика</a><a href="/admin/agents">Предложения ассистентов</a><a href="/new">New article</a>',
+    '<a href="/admin/prompt">Prompt</a><a href="/admin/traffic">Статистика</a><a href="/admin/agents">Предложения ассистентов</a><a href="/admin/illustrations" target="_self">Права на иллюстрации</a><a href="/new">New article</a>',
     buildMeta({ title: "Admin panel", robots: "noindex,nofollow", url: "https://indexmod.press/admin/panel" }),
     { status: catalogue ? 200 : 503, admin: true }
   );
