@@ -38,6 +38,7 @@ import { serveImage } from "./image-response.js";
 
 
 import articleTemplate from "./templates/article.js";
+import editorColumnTemplate, { editorName, editorPortrait } from "./templates/editor-column.js";
 import documentYourWorkTemplate from "./templates/document-your-work.js";
 import adminPanelTemplate from "./templates/admin-panel.js";
 import adminTrafficTemplate from "./templates/admin-traffic.js";
@@ -86,13 +87,14 @@ if (isAgentRoute(path)) return routeAgentGateway(req, url, env, ctx, {
   record:recordAgentMetrics
 });
 
-const target = redirectTarget(url, path === "/document-your-work/" ? "/document-your-work" : path);
+const canonicalPath = ["/document-your-work/", "/editor/"].includes(path) ? path.slice(0, -1) : path;
+const target = redirectTarget(url, canonicalPath);
 // Resolve article permalinks before redirecting a GET/HEAD, so host and
 // storage aliases reach the final URL in one hop. Never run a mutation first.
 if (target && (!["GET", "HEAD"].includes(req.method)
   || HOME_ALIASES.has(path.replace(/^\/+|\/+$/g, ""))
   || /^\/(?:(?:edit|admin|new)(?:\/|$)|_)/.test(path)
-  || ["/", "/robots.txt", "/sitemap.xml", "/indexing-manifest.json", "/legal", "/free-subdomain", "/document-your-work", "/document-your-work/"].includes(path))) {
+  || ["/", "/robots.txt", "/sitemap.xml", "/indexing-manifest.json", "/legal", "/free-subdomain", "/document-your-work", "/document-your-work/", "/editor", "/editor/"].includes(path))) {
   return Response.redirect(target, 301);
 }
 if (GONE_SLUGS.has(path.replace(/^\/+|\/+$/g, ""))) {
@@ -969,6 +971,10 @@ status:400
 slug =
 normalizeSlug(slug);
 
+if (slug === "editor" || originalSlug === "editor") {
+  return new Response("This address is reserved.", {status:409});
+}
+
 
 
 if(!slug){
@@ -1154,6 +1160,23 @@ It never changes publication permissions. Do not include names in the marker.
 if (path === "/_agent-submit" && (req.method === "GET" || req.method === "HEAD")) {
   const page = renderPage(agentSubmitTemplate(),"",buildMeta({title:"Submit an assistant draft",language:"en",robots:"noindex,nofollow",url:"https://indexmod.press/_agent-submit"}));
   return req.method === "HEAD" ? new Response(null,page) : page;
+}
+
+if (path === "/editor") {
+  if (!["GET", "HEAD"].includes(req.method)) {
+    return new Response(null, {status:405, headers:{Allow:"GET, HEAD"}});
+  }
+  const page = renderPage(editorColumnTemplate(), "", {
+    title: "From the Editor",
+    description: "A note from Andrei Deinichenko on Indexmod, an independent encyclopedia of fashion and art.",
+    slug: "editor",
+    language: "en",
+    author: editorName,
+    socialImage: `https://indexmod.press${editorPortrait}`,
+    socialImageOptions: {width:1440, height:810},
+    robots: "noindex,follow"
+  });
+  return req.method === "HEAD" ? new Response(null, page) : page;
 }
 
 if (path === "/document-your-work" && (req.method === "GET" || req.method === "HEAD")) {

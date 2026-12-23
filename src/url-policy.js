@@ -20,7 +20,7 @@ export function isPublicPage(page) {
   const slug = String(page?.slug || "");
   return /^[a-z0-9а-яё]+(?:-[a-z0-9а-яё]+)*$/i.test(slug)
     && !HOME_ALIASES.has(slug) && !GONE_SLUGS.has(slug)
-    && !["edit", "new", "admin"].includes(slug)
+    && !["edit", "new", "admin", "editor"].includes(slug)
     && !/(?:^|[\s,])(?:noindex|none)(?=$|[\s,])/i.test(page.robots || "")
     && page.draft !== true && page.draft !== "true"
     && !page.placeholder;

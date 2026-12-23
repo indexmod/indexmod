@@ -1,7 +1,7 @@
 import { canonicalUrl, isPublicPage } from "./url-policy.js";
 import { getIndexPages, getLegacyIndexPages } from "./storage.js";
 
-const service = new Set(["api", "mcp", "document-your-work", "legal", "free-subdomain"]);
+const service = new Set(["api", "mcp", "document-your-work", "legal", "free-subdomain", "editor"]);
 export const isAgentArticleSlug = slug => typeof slug === "string" && slug.length > 0 && slug.length <= 120 &&
   /^[a-z0-9а-яё]+(?:-[a-z0-9а-яё]+)*$/u.test(slug) && !service.has(slug);
 

@@ -2,7 +2,7 @@ import { isPublicPage } from "./url-policy.js";
 
 const DAY = 86_400_000;
 const MOSCOW = 3 * 3_600_000;
-const SERVICE = new Set(["2026", "legal", "free-subdomain", "document-your-work", "api", "mcp"]);
+const SERVICE = new Set(["2026", "legal", "free-subdomain", "document-your-work", "api", "mcp", "editor"]);
 const TOPICS = [
   ["fashion-weeks", /fashion weeks?|недел[яиюье]\s+мод/iu],
   ["fashion-design", /designers?|couture|tailoring|textiles?|дизайнер|кутюр|текстил/iu],

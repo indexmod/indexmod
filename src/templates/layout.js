@@ -159,6 +159,7 @@ ${admin ? "" : `<footer class="site-footer">
     <img src="/logo.svg" alt="" width="24" height="24">
   </a>
   <a class="footer-open-call" href="/free-subdomain">Open Call Free subdomain 2027</a>
+  <a href="/editor">Editor’s Column</a>
   <a href="https://onair.indexmod.press/">Listen on Air</a>
   <a href="/legal">Legal</a>
   <a href="/legal#privacy">Privacy</a>

@@ -1,7 +1,7 @@
 import { normalizeSlug } from "./slug.js";
 import { HOME_ALIASES, GONE_SLUGS } from "./url-policy.js";
 
-const reserved = new Set([...HOME_ALIASES, ...GONE_SLUGS, "admin", "edit", "new", "legal", "free-subdomain", "document-your-work"]);
+const reserved = new Set([...HOME_ALIASES, ...GONE_SLUGS, "admin", "edit", "new", "legal", "free-subdomain", "document-your-work", "editor"]);
 export const isReservedAdminSlug = slug => reserved.has(slug);
 const limit = 20;
 const time = value => (typeof value === "number" ? value : Date.parse(value)) || 0;
