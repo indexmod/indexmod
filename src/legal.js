@@ -2,14 +2,14 @@ export const legalMarkdown = `---
 title: Legal
 slug: legal
 created: 2026-09-04
-updated: 2026-09-21
+updated: 2026-12-24
 image:
 credit:
 ---
 
-***Updated 2026-09-21***
+***Updated 2026-12-24***
 
-Indexmod is an independent non-commercial fashion and art encyclopedia. The site publishes reference articles about designers, brands, artists, museums, exhibitions, fashion weeks and cultural institutions.
+Indexmod is an independent non-commercial fashion and art encyclopedia. It is not registered as a mass media outlet (online publication) under Russian law. The site publishes reference articles about designers, brands, artists, museums, exhibitions, fashion weeks and cultural institutions.
 
 <a id="contributions"></a>
 
@@ -19,9 +19,9 @@ Articles on Indexmod may be created and edited by any visitor anonymously, witho
 
 A contributor who wishes to be credited may do so voluntarily by adding a numbered entry to the Citations section at the bottom of the article, stating their name, the date of the edit and a means of contact. Such an entry is public and may be used by readers and the editorial team to reach the contributor about the change.
 
-Anonymous editing is open in good faith. The editorial team reviews changes and may remove, correct or restore content at any time, with or without notice to the contributor. This applies in particular to vandalism and to any edit or publication that is unlawful or violates the standards described below.
+Indexmod is open to good-faith edits. Andrei Deinichenko acts as the site's moderator. He reviews edits and reports of potentially unlawful content and may correct, remove or restore material in accordance with applicable law and the editorial standards below. Edits can appear before review.
 
-**Standards applied by the editorial team.** Indexmod does not follow the law of any single country when moderating content. It relies on the generally recognized international standards of human rights and humanitarian principles (referred to on this site as the "general humanitarian international code"). This is not a separate legal document. It means the shared principles set out in the sources listed in [Legal Sources](#sources), namely:
+**Standards applied by the editorial team.** Alongside applicable law, Indexmod uses the editorial standards below. They draw on the sources listed in [Legal Sources](#sources):
 
 - **Human dignity and non-discrimination** (Universal Declaration of Human Rights). Content that degrades a person or group on the basis of race, ethnicity, nationality, religion, sex, gender, sexual orientation, disability, age or social origin is removed.
 - **Prohibition of incitement** (International Covenant on Civil and Political Rights, Articles 19 and 20). Freedom of expression is protected, but content that advocates war, violence, or hatred amounting to incitement to discrimination or hostility is removed.
