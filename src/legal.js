@@ -64,6 +64,14 @@ Indexmod may use essential cookies and optional analytics technologies, includin
 
 Text published on Indexmod is available under Creative Commons BY-NC-SA 4.0 unless another notice is shown. Images, names, trademarks and artworks may belong to their authors, photographers, institutions, brands or other right holders. Image credits and source links are provided where available.
 
+<a id="illustrations"></a>
+
+## Illustrations
+
+We give priority to images with a verified Creative Commons licence that permits the intended use. Where available, the credit identifies the creator and source and links to the applicable licence.
+
+For some illustrations, we are still checking rights or seeking permission. Until the licence is verified or permission is granted, the image itself is not displayed. A grey placeholder appears in its place, with the available credit and source information and a note that clearance is pending. A credit does not imply permission to publish the image.
+
 ## Advertising
 
 Indexmod is an encyclopedic project. Brand names, designer names, museum names, product references and external source links are used for identification, citation and context. They are not advertising unless a page is expressly marked as advertising or sponsored material.
