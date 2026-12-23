@@ -18,7 +18,7 @@ export default function editorColumnTemplate() {
   <p class="editor-byline">${editorName} · Editor-in-Chief</p>
   <figure>
     <img src="${editorPortrait}" alt="Andrei Deinichenko in a black T-shirt against a blue background" width="1440" height="810" fetchpriority="high">
-    <figcaption>AI-generated portrait based on photographs of the editor.</figcaption>
+    <figcaption>Retouched portrait based on photographs of the editor.</figcaption>
   </figure>
   <div class="editor-letter">
     <p>I started Indexmod to keep track of the people, places and ideas that shape fashion and art. A designer, a gallery or a fashion week might be well known in one city and barely documented outside it. I want readers to be able to follow those stories across places and languages without losing sight of where they began.</p>
