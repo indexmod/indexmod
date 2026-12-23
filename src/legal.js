@@ -80,6 +80,8 @@ Please report disputed or inaccurate information, vandalism, and any unlawful or
 
 The same address can be used for privacy, copyright, correction and takedown requests.
 
+We welcome concerns and review requests in good faith. We explain our decisions where we can, while respecting the privacy of those involved. If a concern is justified, we work with the requester to find an appropriate resolution.
+
 <a id="sources"></a>
 
 ## Legal Sources
