@@ -160,6 +160,7 @@ ${admin ? "" : `<footer class="site-footer">
   </a>
   <a class="footer-open-call" href="/free-subdomain">Open Call Free subdomain 2027</a>
   <a href="/editor">Editor’s Column</a>
+  <a href="https://indexmod.substack.com/">Indexmod Field Notes ↗</a>
   <a href="https://onair.indexmod.press/">Listen on Air</a>
   <a href="/legal">Legal</a>
   <a href="/legal#privacy">Privacy</a>
