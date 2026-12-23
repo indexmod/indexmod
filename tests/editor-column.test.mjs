@@ -15,10 +15,10 @@ test("editorial letter has the public profile and portrait, separate from the ca
   assert.match(html, /<html lang="en">/);
   assert.match(html, /<h1 id="editor-column-title">From the Editor<\/h1>/);
   assert.match(html, /Andrei Deinichenko · Editor-in-Chief/);
-  assert.match(html, /src="\/assets\/editor-portrait\.jpg"/);
+  assert.match(html, /src="\/assets\/editor-portrait-stage\.jpg"/);
   assert.match(html, /href="mailto:indexmod\.press@outlook\.com"/);
   assert.match(html, /rel="canonical" href="https:\/\/indexmod\.press\/editor"/);
-  const image = await readFile(new URL("../campaign-public/assets/editor-portrait.jpg", import.meta.url));
+  const image = await readFile(new URL("../campaign-public/assets/editor-portrait-stage.jpg", import.meta.url));
   assert.equal(image.readUInt16BE(0), 0xffd8);
   assert.equal((await request("/editor", {method:"HEAD"})).body, null);
   const redirected = await request("/editor/");

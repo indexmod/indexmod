@@ -1,4 +1,4 @@
-export const editorPortrait = "/assets/editor-portrait.jpg";
+export const editorPortrait = "/assets/editor-portrait-stage.jpg";
 export const editorName = "Andrei Deinichenko";
 const editorEmail = "indexmod.press@outlook.com";
 
