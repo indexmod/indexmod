@@ -1,12 +1,19 @@
 import defaultPrompt from "./templates/prompt.js";
 
+const editorDivider = [
+  "+------------------------------------------------------+",
+  "| ^ ARTICLE ABOVE: edit the text above this line.      |",
+  "| v AI PROMPT BELOW: leave this block unchanged.       |",
+  "+------------------------------------------------------+"
+].join("\n");
+
 export function promptForEditor(article, prompt) {
   const cleanArticle = stripPromptComment(article);
 
   const cleanPrompt = normalizePrompt(prompt || defaultPrompt);
   if (!cleanPrompt) return cleanArticle;
 
-  return `${cleanArticle}\n\n<!-- INDEXMOD ADMIN PROMPT\n${cleanPrompt}\n-->\n`;
+  return `${cleanArticle}\n\n<!-- INDEXMOD ADMIN PROMPT\n${editorDivider}\n\n${cleanPrompt}\n-->\n`;
 }
 
 export function stripPromptComment(article) {
