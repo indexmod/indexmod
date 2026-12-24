@@ -1,3 +1,4 @@
+import { illustrationStatus } from "./illustration-status.js";
 import { readingSignals } from "./selected-reading.js";
 import { listReviewArticleSlugs } from "./agent-proposals.js";
 import indexTemplate from "./templates/index.js";
@@ -59,8 +60,10 @@ export async function updateIndexPage(env, page, previousSlug = "", content) {
   const existed = pages.some(item => item.slug === oldSlug || item.slug === page.slug);
   pages = pages.filter((item) => item.slug !== oldSlug);
   const storedPage = await env.PAGES.head(`${page.slug}.md`);
+  const {image, credit, ...catalogPage} = page;
   pages.push({
-    ...page,
+    ...catalogPage,
+    illustrationStatus: illustrationStatus({image, credit, content}),
     ...(page.readiness === "ready" && typeof content === "string" ? {reading: readingSignals(content, page.title)} : {}),
     adminActivity: page.adminActivity || (existed ? "edited" : "added"),
     storageSlug: page.slug,

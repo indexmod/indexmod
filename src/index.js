@@ -122,7 +122,7 @@ return denied;
 }
 
 
-if (path === RIGHTS_ROUTE) return illustrationRights(req, env, url);
+if (path === RIGHTS_ROUTE) return illustrationRights(req, env);
 
 if (path === "/admin/agents") {
   if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405,headers:{Allow:"GET, HEAD","Cache-Control":"no-store"}});
@@ -364,7 +364,7 @@ if (!catalogue) {
     status:503, headers:{"Retry-After":"60","Cache-Control":"no-store"}
   });
 }
-return Response.json(catalogue.filter(isPublicPage).map(({ adminActivity, updated, reading, ...page }) => page));
+return Response.json(catalogue.filter(isPublicPage).map(({ adminActivity, updated, reading, illustrationStatus, ...page }) => page));
 
 }
 
@@ -631,6 +631,7 @@ slug:permalink,
 title:next.title || permalink,
 created:next.created,
 updated:next.updated,
+image:next.image, credit:next.credit,
 adminActivity:"edited",
 robots:next.catalogRobots,
 readiness:next.readiness,
@@ -1049,6 +1050,7 @@ title:
 page.title || slug,
 created: page.created,
 updated: page.updated,
+image: page.image, credit: page.credit,
 robots: page.catalogRobots,
 readiness: page.readiness,
 draft: page.draft,
@@ -1624,6 +1626,7 @@ async function publishAgentProposal(env, ctx, draft) {
     if (await getFile(env,slug) !== markdown) return {ok:true,url,syncNeeded:true};
     await updateIndexPage(env,{
       slug,title:page.title,created:page.created,updated:page.updated,
+      image:page.image,credit:page.credit,
       robots:page.catalogRobots,readiness:page.readiness,draft:page.draft,
       placeholder:page.placeholder,adminActivity:operation==="create"?"added":"edited"
     }, "", page.content);

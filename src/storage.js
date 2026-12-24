@@ -1,3 +1,4 @@
+import { illustrationStatus } from "./illustration-status.js";
 import { readingSignals } from "./selected-reading.js";
 // ===============================
 // R2 STORAGE
@@ -409,6 +410,7 @@ const batch = await Promise.all(markdownObjects.map(async object => {
     updated: parsed.updated || "",
     robots: parsed.robots,
     draft: parsed.draft,
+    illustrationStatus: illustrationStatus(parsed),
     placeholder: isPlaceholder(parsed.content),
 readiness,
     ...(readiness === "ready" ? {reading: readingSignals(parsed.content, parsed.title || storageSlug)} : {}),
@@ -619,6 +621,7 @@ created: parsed.created || "",
 updated: parsed.updated || "",
 robots: parsed.robots,
 draft: parsed.draft,
+illustrationStatus: illustrationStatus(parsed),
 placeholder: isPlaceholder(parsed.content),
 readiness,
 ...(readiness === "ready" ? {reading: readingSignals(parsed.content, parsed.title || slug)} : {}),
@@ -1180,6 +1183,8 @@ fm.description || "",
 
 image:
 fm.image || "",
+
+credit: fm.credit || "",
 
 
 content:
