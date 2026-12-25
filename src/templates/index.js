@@ -1,3 +1,4 @@
+import { isIndexableArticle } from "../url-policy.js";
 import { attentionEntries } from "../agent-catalogue.js";
 import { featuredReading as readingForHome } from "../selected-reading.js";
 
@@ -14,7 +15,9 @@ const featuredReadingSlugs = [
   "chile-fashion-week"
 ];
 
-export default function indexTemplate(pages = [], reviewSlugs = [], readingMode) {
+export default function indexTemplate(catalogue = [], reviewSlugs = [], readingMode) {
+  // Keep the full catalogue available to editors and the rotating task panel.
+  const pages = catalogue.filter(p => isIndexableArticle(p) && p.slug !== "legal" && p.slug !== "free-subdomain");
   const latestPage = pages.reduce((latest, page) => {
     if (!latest || (page.updatedAt || 0) > (latest.updatedAt || 0)) {
       return page;
@@ -58,7 +61,7 @@ ${featuredReading.length ? `<section class="selected-reading" aria-labelledby="s
 </section>` : ""}
 </section>
 
-${renderContributionTopics(pages, reviewSlugs)}
+${renderContributionTopics(catalogue, reviewSlugs)}
 
 <nav class="alphabet" aria-label="Alphabetical index">
 ${letters.map(letter => `<a href="#letter-${encodeURIComponent(letter)}">${escapeHtml(letter)}</a>`).join("\n")}

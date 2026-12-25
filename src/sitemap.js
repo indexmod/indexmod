@@ -1,10 +1,7 @@
 import { getIndexPages, getLegacyIndexPages, listSeoPages } from "./storage.js";
 
-import { ORIGIN as DOMAIN, isPublicPage, canonicalUrl } from "./url-policy.js";
+import { ORIGIN as DOMAIN, isPublicPage, isIndexableArticle, canonicalUrl } from "./url-policy.js";
 import { editorialUpdated } from "./editorial.js";
-
-const isIndexableArticle = page => isPublicPage(page)
-  && (!page.readiness || page.readiness === "ready");
 
 async function getPublishingCatalogue(env) {
   const cached = await getIndexPages(env) || await getLegacyIndexPages(env);

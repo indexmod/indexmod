@@ -188,7 +188,7 @@ General information goes here.
   assert.equal(page.headers.get("X-Robots-Tag"),"noindex");
   assert.match(await page.text(),/name="robots" content="noindex/);
   const home = await (await request("https://indexmod.press/",env)).text();
-  assert.match(home,/href="\/legacy-outline"/);
+  assert.doesNotMatch(home,/href="\/legacy-outline"/);
   const xml = await (await request("https://indexmod.press/sitemap.xml",env)).text();
   const response = await request("https://indexmod.press/indexing-manifest.json",env);
   const manifest = await response.json();
@@ -279,7 +279,8 @@ test("homepage topic entrances promote only ready articles and preserve the alph
   assert.doesNotMatch(topics,/\/alex-da-corte|\/nicklas-skovaard|\/emmelines/);
   const directory = html.slice(html.indexOf('aria-label="Alphabetical index"'));
   assert.match(directory,/href="\/adire"/);
-  assert.match(directory,/href="\/alex-da-corte"/);
+  assert.doesNotMatch(directory,/href="\/(alex-da-corte|hezi-ma|research)"/);
+  assert.ok(html.includes(`<strong>${manifest.articles.length}</strong> published entries`));
   assert.doesNotMatch(directory,/href="\/emmelines"/);
 });
 
