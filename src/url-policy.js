@@ -26,6 +26,11 @@ export function isPublicPage(page) {
     && !page.placeholder;
 }
 
+// Legacy catalogue rows may not have a readiness classification yet.
+export function isIndexableArticle(page) {
+  return isPublicPage(page) && (!page.readiness || page.readiness === "ready");
+}
+
 export function canonicalUrl(slug = "") {
   return `${ORIGIN}/${encodeURIComponent(slug)}`;
 }

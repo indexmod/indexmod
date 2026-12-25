@@ -37,6 +37,7 @@ export function agentEntry(page) {
   return {
     slug: page.slug,
     title: page.title || page.slug,
+    readiness: page.readiness || "unclassified",
     url: canonicalUrl(page.slug),
     readUrl: "/api/agents/v1/articles/" + encodeURIComponent(page.slug)
   };
@@ -55,6 +56,7 @@ export function searchEntries(pages, query, limit) {
     const score = title === normalized || slug === normalized ? 3 : title.startsWith(normalized) || slug.startsWith(normalized) ? 2 : 1;
     hits.push({ page, score });
   }
-  hits.sort((a,b) => b.score - a.score || (a.page.title || a.page.slug).localeCompare(b.page.title || b.page.slug));
+  hits.sort((a,b) => b.score - a.score ||
+    Number(b.page.readiness === "ready") - Number(a.page.readiness === "ready") || (a.page.title || a.page.slug).localeCompare(b.page.title || b.page.slug));
   return { totalMatches: hits.length, articles: hits.slice(0, limit).map(hit => agentEntry(hit.page)) };
 }
